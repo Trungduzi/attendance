@@ -29,6 +29,14 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest req) {
         LoginResponse login = authService.login(req);
+        // accessToken 5 phút - HttpOnly cookie, browser tự gán, React không cần biết token
+        ResponseCookie accessCookie = ResponseCookie.from("accessToken", login.getAccessToken())
+                .httpOnly(true)
+                .secure(false) // true khi chạy https prod
+                .path("/")
+                .maxAge(Duration.ofMinutes(5))
+                .sameSite("Lax")
+                .build();
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", login.getRefreshToken())
                 .httpOnly(true)
                 .secure(false)
@@ -44,7 +52,9 @@ public class AuthController {
                 .sameSite("Lax")
                 .build();
 
+        // Trả về LoginResponse không cần token trong body nữa (đã set cookie), nhưng giữ để FE cũ tương thích
         return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, accessCookie.toString())
                 .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
                 .header(HttpHeaders.SET_COOKIE, refreshCookieRoot.toString())
                 .body(ApiResponse.success(login, "Đăng nhập thành công"));
@@ -61,12 +71,21 @@ public class AuthController {
             User user = userRepository.findById(java.util.UUID.fromString(userId))
                     .orElseThrow(() -> new IllegalArgumentException("User không tồn tại"));
             String newAccessToken = tokenProvider.generateAccessToken(user.getId(), user.getUsername(), user.getRole());
-            return ResponseEntity.ok(ApiResponse.success(Map.of(
-                    "accessToken", newAccessToken,
-                    "expiresIn", tokenProvider.getExpirationMs(),
-                    "role", user.getRole(),
-                    "username", user.getUsername()
-            ), "Làm mới token thành công"));
+            ResponseCookie newAccessCookie = ResponseCookie.from("accessToken", newAccessToken)
+                    .httpOnly(true)
+                    .secure(false)
+                    .path("/")
+                    .maxAge(Duration.ofMinutes(5))
+                    .sameSite("Lax")
+                    .build();
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE, newAccessCookie.toString())
+                    .body(ApiResponse.success(Map.of(
+                            "accessToken", newAccessToken,
+                            "expiresIn", tokenProvider.getExpirationMs(),
+                            "role", user.getRole(),
+                            "username", user.getUsername()
+                    ), "Làm mới token thành công"));
         } catch (Exception e) {
             return ResponseEntity.status(401).body(ApiResponse.error(401, "Refresh token lỗi: " + e.getMessage()));
         }
@@ -74,11 +93,14 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout() {
+        ResponseCookie clearAccess = ResponseCookie.from("accessToken", "")
+                .httpOnly(true).path("/").maxAge(0).build();
         ResponseCookie clearRefresh = ResponseCookie.from("refreshToken", "")
                 .httpOnly(true).path("/api/auth/refresh").maxAge(0).build();
         ResponseCookie clearRefreshRoot = ResponseCookie.from("refreshToken", "")
                 .httpOnly(true).path("/").maxAge(0).build();
         return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, clearAccess.toString())
                 .header(HttpHeaders.SET_COOKIE, clearRefresh.toString())
                 .header(HttpHeaders.SET_COOKIE, clearRefreshRoot.toString())
                 .body(ApiResponse.success(null, "Đăng xuất thành công"));

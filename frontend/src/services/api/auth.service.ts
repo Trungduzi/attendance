@@ -1,4 +1,4 @@
-import axiosInstance from "@/services/axios";
+import axiosInstance from "@/services/api/axios";
 import { useCurrentUserStore } from "@/store/current-user.store";
 
 export interface LoginPayload {
@@ -7,28 +7,23 @@ export interface LoginPayload {
 }
 
 export async function login(payload: LoginPayload) {
-  // BE set refreshToken HttpOnly cookie, trả accessToken trong body -> FE lưu memory
+  // BE sẽ set accessToken + refreshToken vào HttpOnly cookie, browser tự lưu
   const { data } = await axiosInstance.post("/auth/login", payload);
+  // React không cần biết token, chỉ lưu thông tin user để hiển thị UI (không lưu access_token nữa)
   useCurrentUserStore.getState().setCurrentUserState({
     user: {
       id: data.id,
       username: data.username,
       role: data.role,
-      access_token: data.accessToken
+      access_token: "" // không lưu token, để browser tự gán cookie
     }
   });
   return data;
 }
 
 export async function refreshAccessToken() {
-  // Gọi BE dùng refreshToken cookie (withCredentials) để lấy accessToken mới
+  // Gọi refresh - BE đọc refreshToken cookie và set lại accessToken cookie
   const { data } = await axiosInstance.post("/auth/refresh");
-  const current = useCurrentUserStore.getState().user;
-  if (current) {
-    useCurrentUserStore.getState().setCurrentUserState({
-      user: { ...current, access_token: data.accessToken }
-    });
-  }
   return data.accessToken as string;
 }
 

@@ -1,4 +1,6 @@
 import { useState } from "react";
+
+import axiosInstance from "@/services/api/axios";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -7,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import axiosInstance from "@/services/axios";
 
 interface PreviewRow {
   mssv: string;
@@ -15,7 +16,10 @@ interface PreviewRow {
 }
 
 const rowSchema = z.object({
-  mssv: z.string().min(1, "MSSV không được để trống").regex(/^[A-Za-z0-9_-]{1,20}$/, "MSSV sai định dạng"),
+  mssv: z
+    .string()
+    .min(1, "MSSV không được để trống")
+    .regex(/^[A-Za-z0-9_-]{1,20}$/, "MSSV sai định dạng"),
   lopHP: z.string().min(1, "Lớp HP không được để trống")
 });
 
@@ -70,7 +74,10 @@ export default function EnrollmentSyncPage() {
   return (
     <div className="mx-auto max-w-4xl p-6">
       <h1 className="mb-1 text-2xl font-semibold">Đồng bộ SV ↔ Lớp HP</h1>
-      <p className="mb-4 text-sm text-muted-foreground">Url riêng ADMIN: POST /api/admin/enrollments/sync - Body: [{`{mssv, lopHP}`}]. Sau khi import SV + TKB, cần đồng bộ để SV thấy lịch.</p>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Url riêng ADMIN: POST /api/admin/enrollments/sync - Body: [{`{mssv, lopHP}`}]. Sau khi import SV + TKB, cần đồng
+        bộ để SV thấy lịch.
+      </p>
       <ExcelDropzone onFile={handleFile} />
       <div className="mt-4 flex gap-2">
         <Button variant="outline" className="cursor-pointer" onClick={() => setDialogOpen(true)}>
@@ -96,7 +103,12 @@ export default function EnrollmentSyncPage() {
                   <td className="p-2">{r.mssv}</td>
                   <td className="p-2">{r.lopHP}</td>
                   <td className="p-2">
-                    <Button variant="ghost" size="sm" className="cursor-pointer text-destructive" onClick={() => setRows(rows.filter((_, idx) => idx !== i))}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="cursor-pointer text-destructive"
+                      onClick={() => setRows(rows.filter((_, idx) => idx !== i))}
+                    >
                       Xóa
                     </Button>
                   </td>
@@ -106,7 +118,11 @@ export default function EnrollmentSyncPage() {
           </table>
         </div>
       )}
-      {result && <p className="mt-3 text-sm">Kết quả: tạo {result.created}, bỏ qua {result.skipped}/{result.total}</p>}
+      {result && (
+        <p className="mt-3 text-sm">
+          Kết quả: tạo {result.created}, bỏ qua {result.skipped}/{result.total}
+        </p>
+      )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>

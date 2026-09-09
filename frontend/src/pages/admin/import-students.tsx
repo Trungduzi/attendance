@@ -1,8 +1,9 @@
 import { useState } from "react";
+
+import axiosInstance from "@/services/api/axios";
 import { toast } from "sonner";
 
 import { ExcelDropzone } from "@/components/common/ExcelDropzone";
-import axiosInstance from "@/services/axios";
 
 interface RowPreview {
   rowNum: number;
@@ -48,20 +49,26 @@ export default function ImportStudentsPage() {
 
   const handleConfirm = async () => {
     if (!preview || !file) return;
-    const validRows = preview.preview.filter((r) => r.valid).map((r) => ({
-      mssv: r.mssv,
-      name: r.name,
-      className: r.className,
-      courseYear: r.courseYear,
-      email: r.email
-    }));
+    const validRows = preview.preview
+      .filter((r) => r.valid)
+      .map((r) => ({
+        mssv: r.mssv,
+        name: r.name,
+        className: r.className,
+        courseYear: r.courseYear,
+        email: r.email
+      }));
     if (validRows.length === 0) {
       toast.error("Không có dòng hợp lệ để import");
       return;
     }
     setConfirming(true);
     try {
-      await axiosInstance.post("/admin/students/import/confirm", { rows: validRows }, { headers: { "X-Filename": file.name } });
+      await axiosInstance.post(
+        "/admin/students/import/confirm",
+        { rows: validRows },
+        { headers: { "X-Filename": file.name } }
+      );
       // Skill: message từ ApiResponse đã được global interceptor toast, không cần toast thủ công
       setPreview(null);
       setFile(null);
@@ -75,11 +82,17 @@ export default function ImportStudentsPage() {
   return (
     <div className="mx-auto max-w-5xl p-6">
       <h1 className="mb-2 text-2xl font-semibold">Import danh sách sinh viên</h1>
-      <p className="mb-4 text-sm text-muted-foreground">Template: MSSV | Họ tên | Lớp | Khóa | Email - MSSV là username, mật khẩu mặc định 123456</p>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Template: MSSV | Họ tên | Lớp | Khóa | Email - MSSV là username, mật khẩu mặc định 123456
+      </p>
 
       <ExcelDropzone onFile={handleFile} />
 
-      {file && <p className="mt-3 text-sm">File: {file.name} {loading && "(đang đọc...)"}</p>}
+      {file && (
+        <p className="mt-3 text-sm">
+          File: {file.name} {loading && "(đang đọc...)"}
+        </p>
+      )}
 
       {preview && (
         <div className="mt-6">

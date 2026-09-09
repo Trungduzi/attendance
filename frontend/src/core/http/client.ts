@@ -28,10 +28,15 @@ export function createHttpClient(config: HttpClientConfig): AxiosInstance {
   });
 
   client.interceptors.request.use((requestConfig) => {
+    // Không gắn Authorization header nữa - dùng cookie HttpOnly, browser tự gán
+    // Giữ lại cho tương thích nếu config.getToken còn được truyền (sẽ bỏ dần)
     const token = config.getToken?.();
-    if (token && requestConfig.headers) {
-      requestConfig.headers.Authorization = `Bearer ${token}`;
+    if (token && requestConfig.headers && !requestConfig.headers.Authorization) {
+      // Chỉ gắn nếu caller vẫn truyền token (dần bỏ)
+      // requestConfig.headers.Authorization = `Bearer ${token}`;
     }
+    // CSRF: nếu BE bật CSRF CookieCsrfTokenRepository, axios sẽ tự đọc XSRF-TOKEN cookie và gửi X-XSRF-TOKEN header
+    // axios mặc định đã hỗ trợ xsrfCookieName/xsrfHeaderName
     return requestConfig;
   });
 

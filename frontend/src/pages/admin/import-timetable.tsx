@@ -1,8 +1,9 @@
 import { useState } from "react";
+
+import axiosInstance from "@/services/api/axios";
 import { toast } from "sonner";
 
 import { ExcelDropzone } from "@/components/common/ExcelDropzone";
-import axiosInstance from "@/services/axios";
 
 interface Preview {
   totalRows: number;
@@ -51,7 +52,16 @@ export default function ImportTimetablePage() {
     if (!preview || !file) return;
     const rows = preview.preview
       .filter((r) => r.valid)
-      .map((r) => ({ maHP: r.maHP, tenHP: r.tenHP, lopHP: r.lopHP, giaoVien: r.giaoVien, ngay: r.ngay, tietBD: r.tietBD, tietKT: r.tietKT, phong: r.phong }));
+      .map((r) => ({
+        maHP: r.maHP,
+        tenHP: r.tenHP,
+        lopHP: r.lopHP,
+        giaoVien: r.giaoVien,
+        ngay: r.ngay,
+        tietBD: r.tietBD,
+        tietKT: r.tietKT,
+        phong: r.phong
+      }));
     if (rows.length === 0) return toast.error("Không có dòng hợp lệ");
     setConfirming(true);
     try {
@@ -68,9 +78,16 @@ export default function ImportTimetablePage() {
   return (
     <div className="mx-auto max-w-6xl p-6">
       <h1 className="mb-1 text-2xl font-semibold">Import thời khóa biểu</h1>
-      <p className="mb-4 text-sm text-muted-foreground">Url riêng ADMIN: /api/admin/timetable/import - Cột: Mã HP | Tên HP | Lớp HP | Giáo viên | Ngày (yyyy-MM-dd) | Tiết BD | Tiết KT | Phòng - Server @Transactional, lỗi sẽ rollback</p>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Url riêng ADMIN: /api/admin/timetable/import - Cột: Mã HP | Tên HP | Lớp HP | Giáo viên | Ngày (yyyy-MM-dd) |
+        Tiết BD | Tiết KT | Phòng - Server @Transactional, lỗi sẽ rollback
+      </p>
       <ExcelDropzone onFile={handleFile} />
-      {file && <p className="mt-3 text-sm">File: {file.name} {loading && "(đang xử lý...)"}</p>}
+      {file && (
+        <p className="mt-3 text-sm">
+          File: {file.name} {loading && "(đang xử lý...)"}
+        </p>
+      )}
       {loading && !file && <p className="mt-3 text-sm text-muted-foreground">Đang xử lý file trên server...</p>}
       {preview && (
         <div className="mt-6">
@@ -102,14 +119,20 @@ export default function ImportTimetablePage() {
                     <td className="p-2">{r.giaoVien}</td>
                     <td className="p-2">{r.ngay}</td>
                     <td className="p-2">{r.phong}</td>
-                    <td className="p-2 text-xs">{r.valid ? `${r.mapping.course}/${r.mapping.courseClass}/${r.mapping.teacher}` : "-"}</td>
+                    <td className="p-2 text-xs">
+                      {r.valid ? `${r.mapping.course}/${r.mapping.courseClass}/${r.mapping.teacher}` : "-"}
+                    </td>
                     <td className="p-2 text-red-600">{r.errors.join(", ")}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <button onClick={handleConfirm} disabled={confirming || loading} className="mt-4 rounded bg-primary px-6 py-2 text-sm text-primary-foreground disabled:opacity-50">
+          <button
+            onClick={handleConfirm}
+            disabled={confirming || loading}
+            className="mt-4 rounded bg-primary px-6 py-2 text-sm text-primary-foreground disabled:opacity-50"
+          >
             {confirming ? "Đang lưu (transaction)..." : `Xác nhận import ${preview.validRows} dòng`}
           </button>
         </div>

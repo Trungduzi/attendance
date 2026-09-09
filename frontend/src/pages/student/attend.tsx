@@ -1,11 +1,12 @@
 import { useState } from "react";
+
+import { useGeolocation } from "@/hooks/use-geolocation";
+import axiosInstance from "@/services/api/axios";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import axiosInstance from "@/services/axios";
-import { useGeolocation } from "@/hooks/useGeolocation";
 
 export default function StudentAttendPage() {
   const [qrToken, setQrToken] = useState("");
@@ -41,13 +42,19 @@ export default function StudentAttendPage() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" className="cursor-pointer" onClick={getPosition} disabled={gpsLoading}>
-            {gpsLoading ? "Đang lấy GPS..." : position ? `GPS: ${position.lat.toFixed(4)}, ${position.lng.toFixed(4)}` : "Lấy GPS"}
+            {gpsLoading
+              ? "Đang lấy GPS..."
+              : position
+                ? `GPS: ${position.lat.toFixed(4)}, ${position.lng.toFixed(4)}`
+                : "Lấy GPS"}
           </Button>
           <Button className="cursor-pointer" onClick={handleAttend} disabled={loading}>
             {loading ? "Đang điểm danh..." : "Điểm danh"}
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">GPS sẽ kiểm tra sau (Phase 7), hiện chỉ lưu. Face sẽ kiểm tra Phase 8.</p>
+        <p className="text-xs text-muted-foreground">
+          GPS sẽ kiểm tra sau (Phase 7), hiện chỉ lưu. Face sẽ kiểm tra Phase 8.
+        </p>
       </div>
     </div>
   );

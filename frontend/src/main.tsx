@@ -1,13 +1,12 @@
 import React from "react";
-import ReactDOM from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "react-router-dom";
-
-import { Toaster } from "sonner";
 
 import router from "@/routers/routes";
-import axiosInstance from "@/services/axios";
+import axiosInstance from "@/services/api/axios";
 import { useCurrentUserStore } from "@/store/current-user.store";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import ReactDOM from "react-dom/client";
+import { RouterProvider } from "react-router-dom";
+import { Toaster } from "sonner";
 
 import "./index.css";
 

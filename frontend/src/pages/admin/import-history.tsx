@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
+
+import { ImportStatusLabel, ImportTypeLabel } from "@/enums/import.enum";
+import axiosInstance from "@/services/api/axios";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ImportStatusLabel, ImportTypeLabel } from "@/enums/import.enum";
-import axiosInstance from "@/services/axios";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from "@/components/ui/dialog";
 
 interface History {
   id: string;
@@ -67,15 +75,32 @@ export default function ImportHistoryPage() {
   return (
     <div className="mx-auto max-w-6xl p-6">
       <h1 className="mb-1 text-2xl font-semibold">Lịch sử import</h1>
-      <p className="mb-4 text-sm text-muted-foreground">Mỗi lần import được lưu DB, có thể rollback nếu lỗi. Server @Transactional đảm bảo không lỗi giữa chừng.</p>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Mỗi lần import được lưu DB, có thể rollback nếu lỗi. Server @Transactional đảm bảo không lỗi giữa chừng.
+      </p>
       <div className="mb-4 flex gap-2">
-        <Button variant={filter === "" ? "default" : "secondary"} size="sm" className="cursor-pointer" onClick={() => setFilter("")}>
+        <Button
+          variant={filter === "" ? "default" : "secondary"}
+          size="sm"
+          className="cursor-pointer"
+          onClick={() => setFilter("")}
+        >
           Tất cả
         </Button>
-        <Button variant={filter === "STUDENT" ? "default" : "secondary"} size="sm" className="cursor-pointer" onClick={() => setFilter("STUDENT")}>
+        <Button
+          variant={filter === "STUDENT" ? "default" : "secondary"}
+          size="sm"
+          className="cursor-pointer"
+          onClick={() => setFilter("STUDENT")}
+        >
           {ImportTypeLabel.STUDENT}
         </Button>
-        <Button variant={filter === "TIMETABLE" ? "default" : "secondary"} size="sm" className="cursor-pointer" onClick={() => setFilter("TIMETABLE")}>
+        <Button
+          variant={filter === "TIMETABLE" ? "default" : "secondary"}
+          size="sm"
+          className="cursor-pointer"
+          onClick={() => setFilter("TIMETABLE")}
+        >
           {ImportTypeLabel.TIMETABLE}
         </Button>
       </div>
@@ -102,13 +127,24 @@ export default function ImportHistoryPage() {
                   <td className="p-2">{ImportTypeLabel[h.type as keyof typeof ImportTypeLabel] ?? h.type}</td>
                   <td className="p-2">{h.filename}</td>
                   <td className="p-2">{h.totalRows}</td>
-                  <td className="p-2">{h.createdCount}/{h.updatedCount}</td>
                   <td className="p-2">
-                    <span className={`rounded px-2 py-1 text-xs ${h.status === "ROLLED_BACK" ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"}`}>{ImportStatusLabel[h.status as keyof typeof ImportStatusLabel] ?? h.status}</span>
+                    {h.createdCount}/{h.updatedCount}
+                  </td>
+                  <td className="p-2">
+                    <span
+                      className={`rounded px-2 py-1 text-xs ${h.status === "ROLLED_BACK" ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"}`}
+                    >
+                      {ImportStatusLabel[h.status as keyof typeof ImportStatusLabel] ?? h.status}
+                    </span>
                   </td>
                   <td className="p-2">
                     {h.status !== "ROLLED_BACK" && (
-                      <Button variant="destructive" size="sm" className="cursor-pointer" onClick={() => openRollbackDialog(h.id)}>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        className="cursor-pointer"
+                        onClick={() => openRollbackDialog(h.id)}
+                      >
                         Rollback
                       </Button>
                     )}
@@ -117,7 +153,9 @@ export default function ImportHistoryPage() {
               ))}
               {histories.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-4 text-center text-sm text-muted-foreground">Chưa có lịch sử</td>
+                  <td colSpan={7} className="p-4 text-center text-sm text-muted-foreground">
+                    Chưa có lịch sử
+                  </td>
                 </tr>
               )}
             </tbody>
@@ -129,10 +167,18 @@ export default function ImportHistoryPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Xác nhận rollback?</DialogTitle>
-            <DialogDescription>Dữ liệu đã tạo sẽ bị xóa, dữ liệu cập nhật sẽ được khôi phục về trước khi import. Hành động này không thể hoàn tác.</DialogDescription>
+            <DialogDescription>
+              Dữ liệu đã tạo sẽ bị xóa, dữ liệu cập nhật sẽ được khôi phục về trước khi import. Hành động này không thể
+              hoàn tác.
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" className="cursor-pointer" onClick={() => setDialogOpen(false)} disabled={rolling}>
+            <Button
+              variant="outline"
+              className="cursor-pointer"
+              onClick={() => setDialogOpen(false)}
+              disabled={rolling}
+            >
               Hủy
             </Button>
             <Button variant="destructive" className="cursor-pointer" onClick={handleRollback} disabled={rolling}>

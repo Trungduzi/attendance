@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+
+import axiosInstance from "@/services/api/axios";
 import { QRCodeSVG } from "qrcode.react";
+import { useParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import axiosInstance from "@/services/axios";
 
 export default function TeacherSessionPage() {
   const { id } = useParams<{ id: string }>();
@@ -18,7 +19,12 @@ export default function TeacherSessionPage() {
       const { data } = await axiosInstance.get(`/teacher/sessions/${id}`);
       // data is unwrap from ApiResponse: {session, records, presentCount}
       const s = data.session || data;
-      if (s.qrToken) setSession({ sessionId: s.id || s.sessionId, qrToken: s.qrTokenHash || s.qrToken, expiresAt: s.qrExpiresAt || s.expiresAt });
+      if (s.qrToken)
+        setSession({
+          sessionId: s.id || s.sessionId,
+          qrToken: s.qrTokenHash || s.qrToken,
+          expiresAt: s.qrExpiresAt || s.expiresAt
+        });
       if (data.records) setRecords(data.records);
     } catch {
       // fallback: try refresh-qr to get token
@@ -69,9 +75,15 @@ export default function TeacherSessionPage() {
       <h1 className="mb-2 text-2xl font-semibold">Phiên điểm danh</h1>
       <p className="mb-4 text-sm text-muted-foreground">QR 30s tự refresh - Sinh viên quét để điểm danh (doc:10.1)</p>
       <div className="flex gap-4">
-        <Button className="cursor-pointer" onClick={refreshQr}>Làm mới QR</Button>
-        <Button variant="outline" className="cursor-pointer" onClick={closeSession}>Kết thúc điểm danh</Button>
-        <Button variant="secondary" className="cursor-pointer" onClick={createSession}>Tạo phiên mới</Button>
+        <Button className="cursor-pointer" onClick={refreshQr}>
+          Làm mới QR
+        </Button>
+        <Button variant="outline" className="cursor-pointer" onClick={closeSession}>
+          Kết thúc điểm danh
+        </Button>
+        <Button variant="secondary" className="cursor-pointer" onClick={createSession}>
+          Tạo phiên mới
+        </Button>
       </div>
       {session?.qrToken ? (
         <div className="mt-6 flex flex-col items-center">
@@ -86,7 +98,9 @@ export default function TeacherSessionPage() {
         <h2 className="font-semibold">Đã điểm danh: {records.length}</h2>
         <ul className="mt-2 text-sm">
           {records.map((r) => (
-            <li key={r.studentId}>{r.studentId} - {r.status}</li>
+            <li key={r.studentId}>
+              {r.studentId} - {r.status}
+            </li>
           ))}
         </ul>
       </div>

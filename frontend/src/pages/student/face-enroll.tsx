@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
+
+import axiosInstance from "@/services/api/axios";
 import Webcam from "react-webcam";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import axiosInstance from "@/services/axios";
 
 export default function FaceEnrollPage() {
   const webcamRef = useRef<Webcam>(null);
@@ -21,7 +22,9 @@ export default function FaceEnrollPage() {
       const { data } = await axiosInstance.post("/student/face/enroll", form, {
         headers: { "Content-Type": "multipart/form-data" }
       });
-      setResult(`Đăng ký thành công: ${data.verified ? "Đã xác thực" : "Chưa"} - Embedding ${data.embeddingSize} - ${data.mock ? "mock" : "real"}`);
+      setResult(
+        `Đăng ký thành công: ${data.verified ? "Đã xác thực" : "Chưa"} - Embedding ${data.embeddingSize} - ${data.mock ? "mock" : "real"}`
+      );
       toast.success(data.message || "Đăng ký khuôn mặt thành công");
     } catch (e: unknown) {
       toast.error((e as { message?: string })?.message || "Đăng ký thất bại");
@@ -41,7 +44,9 @@ export default function FaceEnrollPage() {
       const { data } = await axiosInstance.post("/student/face/verify", form, {
         headers: { "Content-Type": "multipart/form-data" }
       });
-      toast.success(`Verify: ${data.verified ? "Khớp" : "Không khớp"} - Confidence ${(data.confidence * 100).toFixed(1)}%`);
+      toast.success(
+        `Verify: ${data.verified ? "Khớp" : "Không khớp"} - Confidence ${(data.confidence * 100).toFixed(1)}%`
+      );
     } catch (e: unknown) {
       toast.error((e as { message?: string })?.message || "Verify thất bại");
     } finally {
@@ -52,9 +57,17 @@ export default function FaceEnrollPage() {
   return (
     <div className="mx-auto max-w-2xl p-6">
       <h1 className="mb-1 text-2xl font-semibold">Đăng ký khuôn mặt</h1>
-      <p className="mb-4 text-sm text-muted-foreground">Chụp 1 ảnh rõ mặt, hệ thống tạo embedding 512 chiều (InsightFace buffalo_l, mock cho 10 concurrent nếu chưa có model).</p>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Chụp 1 ảnh rõ mặt, hệ thống tạo embedding 512 chiều (InsightFace buffalo_l, mock cho 10 concurrent nếu chưa có
+        model).
+      </p>
       <div className="overflow-hidden rounded-lg border">
-        <Webcam ref={webcamRef} screenshotFormat="image/jpeg" className="w-full" videoConstraints={{ facingMode: "user" }} />
+        <Webcam
+          ref={webcamRef}
+          screenshotFormat="image/jpeg"
+          className="w-full"
+          videoConstraints={{ facingMode: "user" }}
+        />
       </div>
       <div className="mt-4 flex gap-2">
         <Button className="cursor-pointer" onClick={captureAndEnroll} disabled={loading}>
@@ -65,7 +78,9 @@ export default function FaceEnrollPage() {
         </Button>
       </div>
       {result && <p className="mt-3 text-sm text-green-600">{result}</p>}
-      <p className="mt-4 text-xs text-muted-foreground">BE: POST /api/student/face/enroll + /verify - AI: http://localhost:8001 (mock nếu chưa load model).</p>
+      <p className="mt-4 text-xs text-muted-foreground">
+        BE: POST /api/student/face/enroll + /verify - AI: http://localhost:8001 (mock nếu chưa load model).
+      </p>
     </div>
   );
 }
