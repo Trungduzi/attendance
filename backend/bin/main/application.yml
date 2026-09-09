@@ -30,7 +30,7 @@ app:
     base-url: http://localhost:8001
   qr:
     expiration-seconds: 30
-    secret: qr-secret-key-change-in-prod
+    secret: 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF
 
 logging:
   level:

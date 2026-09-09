@@ -40,10 +40,8 @@ export default function ImportTimetablePage() {
         headers: { "Content-Type": "multipart/form-data" }
       });
       setPreview(data);
-      toast.success(`Preview ${data.totalRows} dòng: ${data.validRows} hợp lệ, ${data.errorRows} lỗi`);
-    } catch (e: unknown) {
-      const msg = (e as { message?: string })?.message || "Lỗi đọc file, vui lòng kiểm tra định dạng Excel";
-      toast.error(msg);
+    } catch {
+      setPreview(null);
     } finally {
       setLoading(false);
     }
@@ -57,13 +55,11 @@ export default function ImportTimetablePage() {
     if (rows.length === 0) return toast.error("Không có dòng hợp lệ");
     setConfirming(true);
     try {
-      const { data } = await axiosInstance.post("/admin/timetable/import/confirm", { rows }, { headers: { "X-Filename": file.name } });
-      toast.success(`Import TKB thành công: ${data.createdSchedules} lịch / ${data.total} dòng - Đã lưu lịch sử, có thể rollback`);
+      await axiosInstance.post("/admin/timetable/import/confirm", { rows }, { headers: { "X-Filename": file.name } });
       setPreview(null);
       setFile(null);
-    } catch (e: unknown) {
-      const msg = (e as { message?: string })?.message || "Import thất bại - đã rollback transaction, vui lòng thử lại";
-      toast.error(msg);
+    } catch {
+      // lỗi đã được global toast
     } finally {
       setConfirming(false);
     }

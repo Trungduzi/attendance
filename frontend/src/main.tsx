@@ -3,6 +3,8 @@ import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router-dom";
 
+import { Toaster } from "sonner";
+
 import router from "@/routers/routes";
 import axiosInstance from "@/services/axios";
 import { useCurrentUserStore } from "@/store/current-user.store";
@@ -36,6 +38,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
+      <Toaster richColors position="top-right" />
     </QueryClientProvider>
   </React.StrictMode>
 );

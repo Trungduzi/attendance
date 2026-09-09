@@ -38,13 +38,8 @@ export default function ImportStudentsPage() {
         headers: { "Content-Type": "multipart/form-data" }
       });
       setPreview(data);
-      toast.success(`Đọc ${data.totalRows} dòng, ${data.validRows} hợp lệ`);
-    } catch (e: unknown) {
-      const msg =
-        (e as { message?: string })?.message ||
-        (e as { data?: { message?: string } })?.data?.message ||
-        "Lỗi đọc file, vui lòng kiểm tra định dạng Excel";
-      toast.error(msg);
+      // Skill: chỉ hiện message từ ApiResponse qua global interceptor, không toast preview thủ công
+    } catch {
       setPreview(null);
     } finally {
       setLoading(false);
@@ -66,13 +61,12 @@ export default function ImportStudentsPage() {
     }
     setConfirming(true);
     try {
-      const { data } = await axiosInstance.post("/admin/students/import/confirm", { rows: validRows }, { headers: { "X-Filename": file.name } });
-      toast.success(`Import xong: tạo ${data.created}, cập nhật ${data.updated} - Đã lưu lịch sử ${data.historyId?.slice(0, 8)} - có thể rollback`);
+      await axiosInstance.post("/admin/students/import/confirm", { rows: validRows }, { headers: { "X-Filename": file.name } });
+      // Skill: message từ ApiResponse đã được global interceptor toast, không cần toast thủ công
       setPreview(null);
       setFile(null);
-    } catch (e: unknown) {
-      const msg = (e as { message?: string })?.message || "Import thất bại, đã rollback transaction";
-      toast.error(msg);
+    } catch {
+      // lỗi đã được global interceptor toast
     } finally {
       setConfirming(false);
     }

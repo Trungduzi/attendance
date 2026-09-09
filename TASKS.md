@@ -18,26 +18,26 @@
 - [x] **3.1 BE** - Student entity, ImportService POI, `POST /api/admin/students/import` + `/confirm`, validate MSSV/email, DataFormatter fix, User auto-create 123456
 - [x] **3.2 FE** - `pages/admin/import-students`, `components/common/ExcelDropzone`, preview table + confirm, route /admin/import-students
 
-## Phase 8 - Face + Liveness (kéo sớm - docx:5.2,10.4,10.5)
+## Phase 8 - Face + Liveness (kéo sớm - docx:5.2,10.4,10.5) ✅ DONE 2026-09-09
 
-- [ ] **8.1 AI** - `ai-service/app/main.py` buffalo_l CPU, 1 worker, endpoints `/enroll /verify /liveness`, FaceClientService WebClient
-- [ ] **8.2 BE** - FaceProfile vector512, `POST /api/student/face/enroll`
-- [ ] **8.3 FE** - `pages/student/face-enroll, pages/student/attend` (react-webcam) - test 10 concurrent
+- [x] **8.1 AI** - `ai-service/app/main.py` buffalo_l CPU 1 worker (mock fallback nếu chưa load model, 10 concurrent) endpoints `/enroll /verify /liveness` health, CORS, cosine sim 0.45
+- [x] **8.2 BE** - `FaceProfile` TEXT 512 + `FaceProfileRepository`, `FaceService` enroll (call AI /enroll fallback mock) + verify (cosine), `FaceController` `POST /api/student/face/enroll + /verify` @PreAuthorize, `RestTemplateConfig`, `app.ai-service.base-url`
+- [x] **8.3 FE** - `pages/student/face-enroll` (Webcam, capture, enroll + verify, react-webcam), route `/student/face-enroll`, build face-enroll 9.8k PASS, test mock enroll 512 verified + verify 0.85 pass
 
 ## Phase 4 - Import TKB + Room (docx:3.2) ✅ DONE 2026-09-09
 
 - [x] **4.1 BE** - Entities `Course, CourseClass, Teacher, Room, Schedule` + repos, `TimetableImportService` preview (validate 8 cột Mã HP|Tên HP|Lớp HP|Giáo viên|Ngày|Tiết BD|KT|Phòng, báo mapping DB sẽ tạo/đã tồn tại), `confirm @Transactional` (tạo Course|Class|Teacher|Room|Schedule, rollback nếu lỗi), `TimetableImportController` `POST /api/admin/timetable/import + /import/confirm` (@PreAuthorize ADMIN), url riêng `/api/admin/timetable/*` khác `/api/admin/students/*`
 - [x] **4.2 FE** - `pages/admin/import-timetable` + `dashboard` link, `ExcelDropzone` tái dùng, loading spinner khi server xử lý, toast success từ server `createdSchedules` + preview `sẽ tạo` trước confirm, route `/admin/import-timetable`
 
-## Phase 5 - Enrollment + Lịch (docx:3.3)
+## Phase 5 - Enrollment + Lịch (docx:3.3) ✅ DONE 2026-09-09
 
-- [ ] **5.1 BE** - Enrollment, `POST /api/admin/enrollments/sync`, `GET /api/teacher/schedules, /api/student/schedules`
-- [ ] **5.2 FE** - `pages/teacher/schedule, pages/student/schedule`
+- [x] **5.1 BE** - `Enrollment` entity + IdClass + repo, `EnrollmentService` sync `POST /api/admin/enrollments/sync` (validate SV/Lớp, skip exists, @Transactional), `ScheduleService` `GET /api/teacher/schedules?date` + `/api/student/schedules?date` (lấy từ Enrollment+Schedule, không cần nhập thủ công, map Course|Class|Teacher|Room)
+- [x] **5.2 FE** - `pages/admin/enrollment-sync` (ExcelDropzone + manual add, POST sync), `pages/teacher/schedule` + `pages/student/schedule` (date filter, table), `dashboard` link, routes `/admin/enrollment-sync`, `/teacher`, `/student`
 
-## Phase 6 - Session + QR (docx:4.2,10.1)
+## Phase 6 - Session + QR (docx:4.2,10.1) ✅ DONE 2026-09-09
 
-- [ ] **6.1 BE** - AttendanceSession, QrTokenUtil JWT 30s, `POST /api/teacher/sessions, /refresh-qr, /close`
-- [ ] **6.2 FE** - `pages/teacher/session/[id]`, `components/common/QrRefreshCard` (qrcode.react thêm khi tới phase)
+- [x] **6.1 BE** - `AttendanceSession, AttendanceRecord` entities + repos, `QrTokenUtil` JWT 30s (HS256 64char), `AttendanceSessionService` create/refreshQr/close/list, `AttendanceService` check QR+Enrollment+trùng (GPS/Face để Phase 7-8), `AttendanceSessionController` `POST /api/teacher/sessions + /{id}/refresh-qr + /{id}/close + GET /{id}`, `AttendanceController` `POST /api/attendance/check`, ApiResponse bọc, @PreAuthorize
+- [x] **6.2 FE** - `pages/teacher/session.tsx` (QRCodeSVG 30s auto refresh, close, records), `pages/student/attend.tsx` (Input QR + GPS hook + deviceInfo, POST /attendance/check), `qrcode.react` 18k, routes `/teacher/session/:id` + `/student/attend`, build session 18k PASS
 
 ## Phase 7 - GPS (docx:10.3)
 

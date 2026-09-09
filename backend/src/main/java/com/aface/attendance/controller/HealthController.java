@@ -1,5 +1,7 @@
 package com.aface.attendance.controller;
 
+import com.aface.attendance.dto.response.ApiResponse;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
@@ -7,7 +9,7 @@ import java.util.Map;
 @RestController
 public class HealthController {
     @GetMapping("/api/health")
-    public Map<String, String> health() {
-        return Map.of("status", "ok");
+    public ResponseEntity<ApiResponse<Map<String,String>>> health() {
+        return ResponseEntity.ok(ApiResponse.success(Map.of("status","ok"), "Health check thành công"));
     }
 }

@@ -11,6 +11,9 @@ export default function AdminDashboard() {
         <Link to="/admin/import-timetable" className="rounded bg-secondary px-4 py-2 text-sm text-secondary-foreground">
           Import TKB Excel
         </Link>
+        <Link to="/admin/enrollment-sync" className="rounded bg-secondary px-4 py-2 text-sm text-secondary-foreground">
+          Đồng bộ Enrollment
+        </Link>
         <Link to="/admin/import-history" className="rounded border px-4 py-2 text-sm">
           Lịch sử import & Rollback
         </Link>

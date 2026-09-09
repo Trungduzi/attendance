@@ -1,0 +1,33 @@
+package com.aface.attendance.controller;
+
+import com.aface.attendance.dto.response.ApiResponse;
+import com.aface.attendance.service.AttendanceService;
+import lombok.Data;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/attendance")
+@RequiredArgsConstructor
+public class AttendanceController {
+
+    private final AttendanceService service;
+
+    @PostMapping("/check")
+    @PreAuthorize("hasAnyRole('STUDENT','ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String,Object>>> check(@RequestBody CheckRequest req) {
+        return ResponseEntity.ok(ApiResponse.success(service.check(req.getQrToken(), req.getLat(), req.getLng(), req.getDeviceInfo()), "Điểm danh thành công"));
+    }
+
+    @Data
+    public static class CheckRequest {
+        private String qrToken;
+        private Double lat;
+        private Double lng;
+        private String deviceInfo;
+    }
+}

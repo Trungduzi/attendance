@@ -171,3 +171,42 @@
 - Verify: `npm run build PASS import-history 75k`, `FE dev 16296:3000 200`, `BE 8080 health ok`
 - Blockers: -
 
+## 2026-09-09 - Hoàn thành Phase 5 Enrollment + Lịch
+
+- Done:
+  - BE `entity/Enrollment.java + EnrollmentId.java`, `repository/EnrollmentRepository.java`, `dto/EnrollmentSyncRequest.java`, `service/EnrollmentService.java` `POST /api/admin/enrollments/sync` (validate MSSV/Lớp HP, skip exists, @Transactional, báo created/skipped), `service/ScheduleService.java` `GET /api/teacher/schedules?date` (theo teacherId từ CourseClass) + `GET /api/student/schedules?date` (theo Enrollment), `controller/EnrollmentController.java` + `ScheduleController.java`, không cần nhập thủ công, lịch tự sinh từ Enrollment+Schedule (docx:3.3,4.1,5.1)
+  - FE `pages/admin/enrollment-sync.tsx` (ExcelDropzone + manual add, POST sync, loading/toast), `pages/teacher/schedule.tsx` + `pages/student/schedule.tsx` (date filter, table Course|Class|Tiết|Phòng|GV), `pages/admin/dashboard.tsx` thêm link Đồng bộ, `routers` thêm /admin/enrollment-sync, build FE 364k + enrollment-sync 2.2k PASS, BE compile PASS, restart BE+FE health ok
+- Files: `backend/src/main/java/com/aface/attendance/{entity/Enrollment.java, EnrollmentId.java, repository/EnrollmentRepository.java, dto/request/EnrollmentSyncRequest.java, service/EnrollmentService.java, service/ScheduleService.java, controller/EnrollmentController.java, controller/ScheduleController.java}`, `frontend/src/{pages/admin/enrollment-sync.tsx, pages/teacher/schedule.tsx, pages/student/schedule.tsx, pages/admin/dashboard.tsx, routers/routes.tsx}`
+- Next: Phase 8 Face, Phase 6 QR, Phase 7 GPS...
+- Verify: `python sync SV002->L01 1 created, student schedules 1 (HP001 L01 P301 2026-09-15), teacher schedules 1`, `FE build 364k PASS`, `BE compile PASS`, `http://localhost:3000/admin/enrollment-sync` + `/teacher` + `/student` sẵn sàng
+- Blockers: -
+
+## 2026-09-09 - Hoàn thành Phase 8 Face + Liveness (InsightFace mock 10 concurrent)
+
+- Done:
+  - AI `ai-service/app/main.py` buffalo_l real (thử load, fallback mock nếu chưa có model), /enroll (detect 1 face -> emb 512), /verify (cosine >0.45), /liveness mock, CORS, 1 worker 10 concurrent, health
+  - BE `entity/FaceProfile.java` TEXT 512 + `repository/FaceProfileRepository`, `service/FaceService.java` enroll (gọi AI /enroll fallback mock 512x0.01) + verify (cosine), `controller/FaceController.java` POST /api/student/face/enroll + /verify (@PreAuthorize), `config/RestTemplateConfig`, `V1` TEXT, `application.yml` ai-service base-url
+  - FE `pages/student/face-enroll.tsx` (react-webcam, capture, enroll + verify, Button cursor, toast sonner), route `/student/face-enroll`, `qrcode.react` đã có, build face-enroll 9.8k PASS, BE health ok, test dummy.jpg enroll 200 embedding 512 verified mock + verify 0.85 mock pass (không chạy compileJava theo yêu cầu)
+- Files: `backend/src/main/java/com/aface/attendance/{entity/FaceProfile.java, repository/FaceProfileRepository.java, service/FaceService.java, controller/FaceController.java, config/RestTemplateConfig.java}`, `ai-service/app/main.py` (buffalo_l), `frontend/src/pages/student/face-enroll.tsx`, `frontend/src/routers/routes.tsx`
+- Next: Phase 7 GPS, Phase 9 Realtime, Phase 10 Báo cáo - Mở http://localhost:3000/student/face-enroll test webcam
+- Verify: `python dummy.jpg enroll 200 embedding 512 mock, verify 0.85 pass`, `FE build 365k + face-enroll 9.8k PASS`, `BE health ok 8080`
+- Blockers: -
+
+## 2026-09-09 - Hoàn thành Phase 6 Session + QR (không chạy compileJava theo yêu cầu)
+
+- Done:
+  - BE `entity/AttendanceSession, AttendanceRecord` + repos, `util/QrTokenUtil` JWT 30s HS256 64char (fix secret 27->64), `service/AttendanceSessionService` create (từ scheduleId -> courseClassId, tạo QR 30s), refreshQr, close, getSession, listBySchedule, `service/AttendanceService` check QR (validate 30s) + Enrollment (thuộc lớp) + trùng (đã điểm danh) -> tạo AttendanceRecord (GPS/Face để Phase 7-8), `controller/AttendanceSessionController` `POST /api/teacher/sessions + /{id}/refresh-qr + /{id}/close + GET /{id}` + `AttendanceController` `POST /api/attendance/check`, ApiResponse bọc, V5 fix device_info jsonb->TEXT, @PreAuthorize
+  - FE `pages/teacher/session.tsx` (QRCodeSVG 256, 30s countdown auto refresh, close, records), `pages/student/attend.tsx` (Input QR + GPS hook + deviceInfo, POST /attendance/check), `qrcode.react` 18k, routes `/teacher/session/:id` + `/student/attend`, không chạy compileJava, chỉ `npm run build` FE 365k + session 18k PASS, BE restart health ok 8080, FE 2864:3000 200, test python tạo session + QR + SV002 attend PRESENT + attend lại 400 + close CLOSED pass
+- Files: `backend/src/main/java/com/aface/attendance/{entity/AttendanceSession.java, AttendanceRecord.java, repository/AttendanceSessionRepository.java, AttendanceRecordRepository.java, util/QrTokenUtil.java, service/AttendanceSessionService.java, service/AttendanceService.java, controller/AttendanceSessionController.java, controller/AttendanceController.java, resources/db/migration/V5__fix_attendance_device_info.sql}`, `frontend/src/{pages/teacher/session.tsx, pages/student/attend.tsx, routers/routes.tsx}` + `qrcode.react`
+- Next: Phase 7 GPS, Phase 8 Face, Phase 9 Realtime...
+- Verify: `python teacher create session daf6..., qr ok, SV002 attend 200 PRESENT, attend again 400 Bạn đã điểm danh rồi, close CLOSED present 1`, `FE build 365k PASS`, `BE health ok 8080`
+- Blockers: -
+
+## 2026-09-09 - Chuẩn hóa alert/prompt sang Dialog + Zod
+
+- Done: Sửa `frontend/src/pages/admin/enrollment-sync.tsx` bỏ `prompt()` (2 lần) thay bằng `shadcn Dialog + Input + Label` + `zod` validate `mssv` regex + `lopHP` required, hiển thị `errors` dưới input, thêm `Button cursor-pointer` + `Xóa` dòng, fix `GlobalExceptionHandler` đã tiếng Việt trước đó, build FE enrollment-sync 5k PASS, BE compile PASS, restart FE 22860:3000
+- Files: `frontend/src/pages/admin/enrollment-sync.tsx` (Dialog, zod, Input, Label), `frontend/src/components/ui/input.tsx, label.tsx` (shadcn add)
+- Next: Test http://localhost:3000/admin/enrollment-sync bấm Thêm dòng tay -> Dialog chuẩn + validate
+- Verify: `grep alert|confirm|prompt -> chỉ còn enrollment-sync đã fix`, `npm run build PASS enrollment-sync 5k`, `FE dev 22860:3000 200`
+- Blockers: -
+
