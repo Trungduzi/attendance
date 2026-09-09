@@ -1,0 +1,97 @@
+import { createBrowserRouter, Navigate, Outlet } from "react-router-dom";
+
+import { useCurrentUserStore } from "@/store/current-user.store";
+
+function getHomeByRole(role?: string) {
+  if (role === "ADMIN") return "/admin";
+  if (role === "TEACHER") return "/teacher";
+  if (role === "STUDENT") return "/student";
+  return "/login";
+}
+
+function PrivateGuard({ children }: { children: React.ReactNode }) {
+  const user = useCurrentUserStore((s) => s.user);
+  if (!user) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
+function GuestGuard({ children }: { children: React.ReactNode }) {
+  const user = useCurrentUserStore((s) => s.user);
+  if (user) return <Navigate to={getHomeByRole(user.role)} replace />;
+  return <>{children}</>;
+}
+
+function RoleGuard({ roles, children }: { roles: string[]; children: React.ReactNode }) {
+  const user = useCurrentUserStore((s) => s.user);
+  if (!user) return <Navigate to="/login" replace />;
+  if (!roles.includes(user.role)) return <Navigate to={getHomeByRole(user.role)} replace />;
+  return <>{children}</>;
+}
+
+function RootRedirect() {
+  const user = useCurrentUserStore((s) => s.user);
+  if (!user) return <Navigate to="/login" replace />;
+  return <Navigate to={getHomeByRole(user.role)} replace />;
+}
+
+const router = createBrowserRouter([
+  {
+    path: "/login",
+    element: (
+      <GuestGuard>
+        <Outlet />
+      </GuestGuard>
+    ),
+    children: [{ index: true, lazy: async () => ({ Component: (await import("@/pages/login")).default }) }]
+  },
+  {
+    path: "/",
+    element: (
+      <PrivateGuard>
+        <Outlet />
+      </PrivateGuard>
+    ),
+    children: [
+      { index: true, element: <RootRedirect /> },
+      {
+        path: "admin",
+        element: (
+          <RoleGuard roles={["ADMIN"]}>
+            <Outlet />
+          </RoleGuard>
+        ),
+        children: [
+          { index: true, lazy: async () => ({ Component: (await import("@/pages/admin/dashboard")).default }) },
+          { path: "import-students", lazy: async () => ({ Component: (await import("@/pages/admin/import-students")).default }) },
+          { path: "import-timetable", lazy: async () => ({ Component: (await import("@/pages/admin/import-timetable")).default }) },
+          { path: "import-history", lazy: async () => ({ Component: (await import("@/pages/admin/import-history")).default }) }
+        ]
+      },
+      {
+        path: "teacher",
+        element: (
+          <RoleGuard roles={["TEACHER"]}>
+            <Outlet />
+          </RoleGuard>
+        ),
+        children: [
+          { index: true, lazy: async () => ({ Component: (await import("@/pages/teacher/schedule")).default }) }
+        ]
+      },
+      {
+        path: "student",
+        element: (
+          <RoleGuard roles={["STUDENT"]}>
+            <Outlet />
+          </RoleGuard>
+        ),
+        children: [
+          { index: true, lazy: async () => ({ Component: (await import("@/pages/student/schedule")).default }) }
+        ]
+      }
+    ]
+  },
+  { path: "*", element: <Navigate to="/login" replace /> }
+]);
+
+export default router;

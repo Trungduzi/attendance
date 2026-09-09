@@ -1,0 +1,41 @@
+import React from "react";
+import ReactDOM from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "react-router-dom";
+
+import router from "@/routers/routes";
+import axiosInstance from "@/services/axios";
+import { useCurrentUserStore } from "@/store/current-user.store";
+
+import "./index.css";
+
+const queryClient = new QueryClient();
+
+// Silent refresh khi reload: accessToken chỉ ở memory 5p, thử lấy lại bằng refreshToken HttpOnly cookie
+async function trySilentRefresh() {
+  if (useCurrentUserStore.getState().user) return;
+  try {
+    const { data } = await axiosInstance.post("/auth/refresh");
+    // data: {accessToken, role, username}
+    // cần id để giữ, nhưng refresh không trả id -> lấy từ token hoặc giữ username
+    useCurrentUserStore.getState().setCurrentUserState({
+      user: {
+        id: data.id ?? data.username ?? "unknown",
+        username: data.username,
+        role: data.role,
+        access_token: data.accessToken
+      }
+    });
+  } catch {
+    // không có refreshToken hợp lệ -> ở login
+  }
+}
+trySilentRefresh();
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  </React.StrictMode>
+);

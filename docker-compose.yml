@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: ankane/pgvector:latest
+    container_name: attendance-postgres
+    environment:
+      POSTGRES_DB: attendance
+      POSTGRES_USER: attendance
+      POSTGRES_PASSWORD: attendance
+    ports:
+      - "5433:5432" # host 5433 để tránh đụng local postgres 5432 (G:\vanphong\PostgreSQL\17)
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U attendance"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: attendance-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ai-service:
+    build: ./ai-service
+    container_name: attendance-ai
+    ports:
+      - "8001:8001"
+    environment:
+      - MODEL_NAME=buffalo_l
+      - WORKERS=1
+    deploy:
+      resources:
+        limits:
+          memory: 1.5G
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  backend:
+    build: ./backend
+    container_name: attendance-backend
+    ports:
+      - "8081:8080" # host 8081 tránh đụng local BE 8080 (java 11512)
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/attendance
+      - SPRING_DATASOURCE_USERNAME=attendance
+      - SPRING_DATASOURCE_PASSWORD=attendance
+      - APP_AI_SERVICE_BASE_URL=http://ai-service:8001
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    container_name: attendance-frontend
+    ports:
+      - "3001:80" # host 3001 tránh đụng vite dev 3000
+    environment:
+      - VITE_BASE_BE=http://localhost:8080/api
+      - VITE_WSS_URL=ws://localhost:8080/ws
+
+volumes:
+  pgdata:
