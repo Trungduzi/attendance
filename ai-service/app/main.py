@@ -18,7 +18,7 @@ handler = None
 try:
     import insightface
     import cv2
-    # Thử load buffalo_l, nếu chưa có model sẽ tự download lần đầu (cần internet)
+    # Thử load buffalo_l, nếu chưa có model sẽ tự download lần đầu
     handler = insightface.app.FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'])
     handler.prepare(ctx_id=0, det_size=(640, 640))
     MODEL_LOADED = True

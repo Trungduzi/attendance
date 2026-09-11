@@ -55,20 +55,39 @@ services:
       - SPRING_DATASOURCE_USERNAME=attendance
       - SPRING_DATASOURCE_PASSWORD=attendance
       - APP_AI_SERVICE_BASE_URL=http://ai-service:8001
+      - APP_JWT_SECRET=${JWT_SECRET:-0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF}
+      - APP_QR_SECRET=${QR_SECRET:-qr-secret-key-change-in-prod}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        - VITE_BASE_BE=${VITE_BASE_BE:-http://localhost:8081/api}
+        - VITE_WSS_URL=${VITE_WSS_URL:-ws://localhost:8081/ws}
     container_name: attendance-frontend
     ports:
       - "3001:80" # host 3001 tránh đụng vite dev 3000
-    environment:
-      - VITE_BASE_BE=http://localhost:8080/api
-      - VITE_WSS_URL=ws://localhost:8080/ws
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:80/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
 volumes:
   pgdata:

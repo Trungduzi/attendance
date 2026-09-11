@@ -1,10 +1,10 @@
+import type { ApiResponse } from "@/types/api";
 import axios from "axios";
 import type { AxiosInstance } from "axios";
 import { toast } from "sonner";
 
 import { parseAppError } from "./errors";
 import type { HttpClientConfig } from "./types";
-import type { ApiResponse } from "@/types/api";
 
 function isApiResponse(data: unknown): data is ApiResponse<unknown> {
   return (
@@ -28,15 +28,6 @@ export function createHttpClient(config: HttpClientConfig): AxiosInstance {
   });
 
   client.interceptors.request.use((requestConfig) => {
-    // Không gắn Authorization header nữa - dùng cookie HttpOnly, browser tự gán
-    // Giữ lại cho tương thích nếu config.getToken còn được truyền (sẽ bỏ dần)
-    const token = config.getToken?.();
-    if (token && requestConfig.headers && !requestConfig.headers.Authorization) {
-      // Chỉ gắn nếu caller vẫn truyền token (dần bỏ)
-      // requestConfig.headers.Authorization = `Bearer ${token}`;
-    }
-    // CSRF: nếu BE bật CSRF CookieCsrfTokenRepository, axios sẽ tự đọc XSRF-TOKEN cookie và gửi X-XSRF-TOKEN header
-    // axios mặc định đã hỗ trợ xsrfCookieName/xsrfHeaderName
     return requestConfig;
   });
 
@@ -47,7 +38,7 @@ export function createHttpClient(config: HttpClientConfig): AxiosInstance {
         const url = response.config.url || "";
         const isHealth = url.includes("/health");
         const isRefresh = url.includes("/auth/refresh");
-        // Skill: mỗi khi call api đều toast message, riêng refresh không hiện, import chỉ hiện message từ ApiResponse
+
         if (!isHealth && !isRefresh && apiRes.message) {
           toast.success(apiRes.message);
         }

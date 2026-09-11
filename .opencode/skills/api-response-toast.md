@@ -13,7 +13,7 @@ Mục tiêu chính:
 
 - Mọi API Backend sử dụng `ApiResponse`.
 - Response luôn có `status`, `message`, `data`, `timestamp`.
-- Key `data` luôn tồn tại, kể cả khi giá trị là `null`.
+- Key `data` luôn tồn tại, không tồn tại để giá trị là `null`.
 - `message` phải là message nghiệp vụ bằng tiếng Việt.
 - Không expose HTTP status hoặc technical exception cho người dùng.
 - Frontend sử dụng Axios client chung của project.

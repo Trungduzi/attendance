@@ -3,9 +3,9 @@ server:
 
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/attendance
-    username: attendance
-    password: attendance
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/attendance}
+    username: ${SPRING_DATASOURCE_USERNAME:attendance}
+    password: ${SPRING_DATASOURCE_PASSWORD:attendance}
     hikari:
       maximum-pool-size: 10
   jpa:
@@ -23,14 +23,14 @@ spring:
 
 app:
   jwt:
-    secret: 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF
-    expiration-ms: 300000 # 5 phút - accessToken lưu memory FE (chuẩn bảo mật)
-    refresh-expiration-ms: 604800000 # 7 ngày - refreshToken HttpOnly cookie
+    secret: ${APP_JWT_SECRET:0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF}
+    expiration-ms: ${APP_JWT_EXPIRATION_MS:300000}
+    refresh-expiration-ms: ${APP_JWT_REFRESH_EXPIRATION_MS:604800000}
   ai-service:
-    base-url: http://localhost:8001
+    base-url: ${APP_AI_SERVICE_BASE_URL:http://localhost:8001}
   qr:
-    expiration-seconds: 30
-    secret: 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF
+    expiration-seconds: ${APP_QR_EXPIRATION_SECONDS:30}
+    secret: ${APP_QR_SECRET:0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF}
 
 logging:
   level:
