@@ -61,8 +61,8 @@ File `.env` (copy từ `.env.example`) được `docker-compose.yml` đọc lúc
 ```
 VITE_BASE_BE=http://localhost:8081/api   # FE build-time, phải khớp host port backend
 VITE_WSS_URL=ws://localhost:8081/ws
-JWT_SECRET=...64 ký tự hex...            # -> APP_JWT_SECRET trong backend
-QR_SECRET=qr-secret-key-change-in-prod   # -> APP_QR_SECRET
+JWT_SECRET=0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF  # 64 ký tự hex (512-bit), -> APP_JWT_SECRET
+QR_SECRET=FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210  # 64 ký tự hex (512-bit), -> APP_QR_SECRET, phải >= 32 ký tự
 ```
 
 > Frontend dùng `VITE_` là build-time (`frontend/Dockerfile` có `ARG/ENV` + `docker-compose.yml: frontend.build.args`). Đổi `.env` phải `docker compose up --build` lại.
