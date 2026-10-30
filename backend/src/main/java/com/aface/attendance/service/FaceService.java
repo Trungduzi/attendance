@@ -18,8 +18,11 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 @Service
 @RequiredArgsConstructor
@@ -33,12 +36,172 @@ public class FaceService {
     @Value("${app.ai-service.base-url:http://localhost:8001}")
     private String aiBaseUrl;
 
+    @Value("${app.face.threshold:0.45}")
+    private double faceThreshold;
+
+    @Value("${app.face.liveness-enabled:false}")
+    private boolean livenessEnabled;
+
     private final RestTemplate restTemplate = new RestTemplate();
+
+    public Map<String, Object> getStatus() {
+        UUID studentId = getCurrentStudentId();
+        if (studentId == null) throw new IllegalArgumentException("Không xác định được sinh viên");
+        var fp = faceRepo.findById(studentId).orElse(null);
+        boolean enrolled = fp != null && fp.getEmbedding() != null;
+        return Map.of("studentId", studentId.toString(), "enrolled", enrolled, "verified", enrolled && Boolean.TRUE.equals(fp != null ? fp.getIsVerified() : false));
+    }
+
+    public Map<String, Object> verifyByBase64(String base64) {
+        UUID studentId = getCurrentStudentId();
+        if (studentId == null) throw new IllegalArgumentException("Không xác định được sinh viên");
+        FaceProfile fp = faceRepo.findById(studentId).orElseThrow(() -> new IllegalArgumentException("Chưa đăng ký khuôn mặt, vui lòng enroll trước (face-enroll)"));
+        if (fp.getEmbedding() == null) throw new IllegalArgumentException("Chưa có embedding");
+        byte[] bytes = decodeBase64(base64);
+        Map<String, Object> aiRes = callAiVerifyBytes(bytes, fp.getEmbedding());
+        Double confidence = aiRes.get("confidence") instanceof Number n ? n.doubleValue() : 0.0;
+        Boolean passed = (Boolean) aiRes.get("passed");
+        if (passed == null) passed = confidence != null && confidence > faceThreshold;
+        if (!passed) throw new IllegalArgumentException(String.format("Khuôn mặt không khớp (confidence %.2f, yêu cầu >%.2f)", confidence, faceThreshold));
+        return Map.of("verified", passed, "confidence", confidence != null ? confidence : 0.0);
+    }
+
+    public double verifyConfidenceByBase64(String base64) {
+        // helper for AttendanceService to get confidence without throwing duplicate map
+        var res = verifyByBase64(base64);
+        Object c = res.get("confidence");
+        return c instanceof Number n ? n.doubleValue() : 0.0;
+    }
+
+    public Map<String, Object> livenessByBase64(String base64) {
+        if (!livenessEnabled) return Map.of("passed", true, "skipped", true, "enabled", false);
+        byte[] bytes = decodeBase64(base64);
+        Map<String, Object> aiRes = callAiLivenessBytes(bytes);
+        Boolean passed = (Boolean) aiRes.get("passed");
+        if (passed == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ liveness trả về dữ liệu không hợp lệ");
+        if (!Boolean.TRUE.equals(passed)) throw new IllegalArgumentException("Liveness thất bại - vui lòng thử lại (nhìn thẳng, đủ sáng)");
+        return aiRes;
+    }
+
+    private byte[] decodeBase64(String base64) {
+        if (base64 == null || base64.isBlank()) throw new IllegalArgumentException("Ảnh khuôn mặt không được trống");
+        String clean = base64;
+        if (clean.contains(",")) clean = clean.substring(clean.indexOf(",") + 1);
+        clean = clean.trim().replaceAll("\\s", "");
+        try { return Base64.getDecoder().decode(clean); } catch (Exception e) { throw new IllegalArgumentException("Ảnh base64 không hợp lệ"); }
+    }
+
+    private Map<String, Object> callAiVerifyBytes(byte[] bytes, String storedEmbedding) {
+        try {
+            String url = aiBaseUrl + "/verify";
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+            MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+            body.add("file", new ByteArrayResource(bytes) { @Override public String getFilename() { return "face.jpg"; }});
+            body.add("reference_embedding", storedEmbedding);
+            HttpEntity<MultiValueMap<String, Object>> req = new HttpEntity<>(body, headers);
+            ResponseEntity<Map> res = restTemplate.postForEntity(url, req, Map.class);
+            if (res.getBody() != null) return res.getBody();
+        } catch (Exception e) { throw aiUnavailable("xác thực khuôn mặt", e); }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI không trả về kết quả xác thực");
+    }
+
+    private Map<String, Object> callAiLivenessBytes(byte[] bytes) {
+        try {
+            String url = aiBaseUrl + "/liveness";
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+            MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+            body.add("file", new ByteArrayResource(bytes) { @Override public String getFilename() { return "face.jpg"; }});
+            HttpEntity<MultiValueMap<String, Object>> req = new HttpEntity<>(body, headers);
+            ResponseEntity<Map> res = restTemplate.postForEntity(url, req, Map.class);
+            if (res.getBody() != null) return res.getBody();
+        } catch (Exception e) { throw aiUnavailable("kiểm tra liveness", e); }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI không trả về kết quả liveness");
+    }
 
     @Transactional
     public Map<String, Object> enroll(MultipartFile file) {
         UUID studentId = getCurrentStudentId();
         if (studentId == null) throw new IllegalArgumentException("Không xác định được sinh viên");
+        return enrollForStudent(studentId, file);
+    }
+
+    @Transactional
+    public Map<String, Object> enrollForMssv(String mssv, MultipartFile file) {
+        if (mssv == null || mssv.isBlank()) throw new IllegalArgumentException("MSSV không được trống");
+        var student = studentRepo.findByMssv(mssv.trim())
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sinh viên có MSSV: " + mssv.trim()));
+        return enrollForStudent(student.getId(), file);
+    }
+
+    @Transactional
+    public Map<String, Object> importZip(MultipartFile zipFile) {
+        if (zipFile == null || zipFile.isEmpty()) throw new IllegalArgumentException("Vui lòng chọn file ZIP ảnh khuôn mặt");
+        List<Map<String, Object>> results = new ArrayList<>();
+        int total = 0;
+        try (ZipInputStream zip = new ZipInputStream(zipFile.getInputStream())) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (entry.isDirectory()) continue;
+                if (++total > 1000) throw new IllegalArgumentException("ZIP chỉ được chứa tối đa 1000 ảnh mỗi lần");
+                String filename = entry.getName().replace('\\', '/');
+                filename = filename.substring(filename.lastIndexOf('/') + 1);
+                int extensionIndex = filename.lastIndexOf('.');
+                String extension = extensionIndex >= 0 ? filename.substring(extensionIndex + 1).toLowerCase(Locale.ROOT) : "";
+                String mssv = extensionIndex > 0 ? filename.substring(0, extensionIndex).trim() : "";
+                if (!Set.of("jpg", "jpeg", "png").contains(extension) || mssv.isBlank()) {
+                    results.add(Map.of("file", filename, "success", false, "message", "Tên file phải là MSSV.jpg, MSSV.jpeg hoặc MSSV.png"));
+                    continue;
+                }
+                byte[] bytes = zip.readAllBytes();
+                if (bytes.length == 0 || bytes.length > 10 * 1024 * 1024) {
+                    results.add(Map.of("mssv", mssv, "file", filename, "success", false, "message", "Ảnh trống hoặc vượt 10 MB"));
+                    continue;
+                }
+                try {
+                    enrollForMssvBytes(mssv, bytes, filename);
+                    results.add(Map.of("mssv", mssv, "file", filename, "success", true));
+                } catch (Exception error) {
+                    results.add(Map.of("mssv", mssv, "file", filename, "success", false, "message", safeMessage(error)));
+                }
+            }
+        } catch (IllegalArgumentException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new IllegalArgumentException("Không thể đọc file ZIP ảnh khuôn mặt");
+        }
+        long success = results.stream().filter(row -> Boolean.TRUE.equals(row.get("success"))).count();
+        return Map.of("total", total, "success", success, "failed", total - success, "results", results);
+    }
+
+    private Map<String, Object> enrollForMssvBytes(String mssv, byte[] bytes, String filename) {
+        var student = studentRepo.findByMssv(mssv)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy MSSV"));
+        Map<String, Object> aiRes = callAiEnrollBytes(bytes, filename);
+        @SuppressWarnings("unchecked")
+        List<Double> embedding = (List<Double>) aiRes.get("embedding");
+        if (embedding == null || embedding.isEmpty() || !Boolean.TRUE.equals(aiRes.get("face_detected"))) {
+            throw new IllegalArgumentException("Không phát hiện được đúng một khuôn mặt rõ nét");
+        }
+        try {
+            String embeddingJson = objectMapper.writeValueAsString(embedding);
+            FaceProfile fp = faceRepo.findById(student.getId()).orElse(FaceProfile.builder().studentId(student.getId()).build());
+            fp.setEmbedding(embeddingJson);
+            fp.setIsVerified(true);
+            faceRepo.save(fp);
+            return Map.of("studentId", student.getId().toString(), "verified", true);
+        } catch (Exception error) {
+            throw new IllegalArgumentException("Không thể lưu hồ sơ khuôn mặt");
+        }
+    }
+
+    private String safeMessage(Exception error) {
+        String message = error.getMessage();
+        return message == null || message.isBlank() ? "Không thể tạo hồ sơ khuôn mặt" : message;
+    }
+
+    private Map<String, Object> enrollForStudent(UUID studentId, MultipartFile file) {
         // Gọi AI /enroll
         Map<String, Object> aiRes = callAiEnroll(file);
         @SuppressWarnings("unchecked")
@@ -56,7 +219,7 @@ public class FaceService {
         fp.setIsVerified(true);
         faceRepo.save(fp);
 
-        return Map.of("studentId", studentId.toString(), "verified", true, "embeddingSize", embedding.size(), "mock", aiRes.getOrDefault("mock", false));
+        return Map.of("studentId", studentId.toString(), "verified", true, "embeddingSize", embedding.size());
     }
 
     public Map<String, Object> verify(MultipartFile file) {
@@ -71,7 +234,7 @@ public class FaceService {
         Boolean passed = (Boolean) aiRes.get("passed");
         if (passed == null) passed = confidence != null && confidence > 0.45;
 
-        return Map.of("verified", passed, "confidence", confidence != null ? confidence : 0.0, "mock", aiRes.getOrDefault("mock", false));
+        return Map.of("verified", passed, "confidence", confidence != null ? confidence : 0.0);
     }
 
     private Map<String, Object> callAiEnroll(MultipartFile file) {
@@ -86,15 +249,25 @@ public class FaceService {
             HttpEntity<MultiValueMap<String, Object>> req = new HttpEntity<>(body, headers);
             ResponseEntity<Map> res = restTemplate.postForEntity(url, req, Map.class);
             if (res.getBody() != null) return res.getBody();
-        } catch (Exception e) {
-            log.warn("AI enroll failed, fallback mock: {}", e.getMessage());
+        } catch (Exception e) { throw aiUnavailable("tạo hồ sơ khuôn mặt", e); }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI không trả về embedding");
+    }
+
+    private Map<String, Object> callAiEnrollBytes(byte[] bytes, String filename) {
+        try {
+            String url = aiBaseUrl + "/enroll";
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+            MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+            body.add("file", new ByteArrayResource(bytes) {
+                @Override public String getFilename() { return filename; }
+            });
+            ResponseEntity<Map> res = restTemplate.postForEntity(url, new HttpEntity<>(body, headers), Map.class);
+            if (res.getBody() != null) return res.getBody();
+        } catch (Exception error) {
+            throw aiUnavailable("tạo hồ sơ khuôn mặt", error);
         }
-        // fallback mock 10 concurrent
-        Map<String, Object> mock = new HashMap<>();
-        mock.put("embedding", Collections.nCopies(512, 0.01));
-        mock.put("face_detected", true);
-        mock.put("mock", true);
-        return mock;
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI không trả về embedding");
     }
 
     private Map<String, Object> callAiVerify(MultipartFile file, String storedEmbedding) {
@@ -110,14 +283,13 @@ public class FaceService {
             HttpEntity<MultiValueMap<String, Object>> req = new HttpEntity<>(body, headers);
             ResponseEntity<Map> res = restTemplate.postForEntity(url, req, Map.class);
             if (res.getBody() != null) return res.getBody();
-        } catch (Exception e) {
-            log.warn("AI verify failed, fallback mock pass: {}", e.getMessage());
-        }
-        Map<String, Object> mock = new HashMap<>();
-        mock.put("confidence", 0.85);
-        mock.put("passed", true);
-        mock.put("mock", true);
-        return mock;
+        } catch (Exception e) { throw aiUnavailable("xác thực khuôn mặt", e); }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI không trả về kết quả xác thực");
+    }
+
+    private ResponseStatusException aiUnavailable(String action, Exception cause) {
+        log.warn("AI service unavailable while {}: {}", action, cause.getMessage());
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI chưa sẵn sàng để " + action);
     }
 
     private UUID getCurrentStudentId() {

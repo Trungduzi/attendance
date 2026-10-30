@@ -2,7 +2,18 @@
 import type { IMessage, StompHeaders, StompSubscription } from "@stomp/stompjs";
 import { Client } from "@stomp/stompjs";
 
-const SOCKET_URL = import.meta.env.VITE_WSS_URL;
+const SOCKET_URL_FALLBACK = (() => {
+  const base = (import.meta.env.VITE_BASE_BE as string) || "http://localhost:8080/api";
+  // http://localhost:8080/api -> ws://localhost:8080/ws
+  try {
+    const u = new URL(base);
+    const wsProto = u.protocol === "https:" ? "wss:" : "ws:";
+    return `${wsProto}//${u.host}/ws`;
+  } catch {
+    return "ws://localhost:8080/ws";
+  }
+})();
+const SOCKET_URL = (import.meta.env.VITE_WSS_URL as string) || SOCKET_URL_FALLBACK;
 
 type SocketCallback = (body: unknown, message?: IMessage) => void;
 

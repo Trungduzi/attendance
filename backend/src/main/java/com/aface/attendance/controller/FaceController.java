@@ -30,4 +30,10 @@ public class FaceController {
         if (file.isEmpty()) throw new IllegalArgumentException("Vui lòng chọn ảnh");
         return ResponseEntity.ok(ApiResponse.success(service.verify(file)));
     }
+
+    @GetMapping("/status")
+    @PreAuthorize("hasAnyRole('STUDENT','ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String,Object>>> status() {
+        return ResponseEntity.ok(ApiResponse.success(service.getStatus()));
+    }
 }

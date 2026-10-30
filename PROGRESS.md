@@ -210,3 +210,52 @@
 - Verify: `grep alert|confirm|prompt -> chỉ còn enrollment-sync đã fix`, `npm run build PASS enrollment-sync 5k`, `FE dev 22860:3000 200`
 - Blockers: -
 
+## 2026-09-14 - Hoàn thành Phase 7 GPS Geofencing
+
+- Done:
+  - BE `util/HaversineUtil.java` distanceMeters + `service/GpsService.java` validate `distance <= room.radius_m` (50-200m, clamp 10-1000m), mock location, tích hợp `AttendanceService.check()` step 3 (docx:5.4), `HaversineUtilTest.java` Hanoi-HCM ~1138km haversine (1716km đường bộ spec)
+  - BE `controller/RoomController.java` CRUD `POST /api/admin/rooms`, `GET /api/admin/rooms`, `PUT /api/admin/rooms/{id}`, `DELETE`, `GET /api/rooms` + `GET /api/rooms/{id}` cho SV, `dto/RoomUpdateRequest/Response`, `V1` đã có lat/lng/radius
+  - FE `hooks/use-geolocation.ts` thêm accuracy + mock detect, `components/common/GeolocationBadge.tsx` (inside/outside, distance, accuracy), `pages/student/attend.tsx` auto GPS mount + fetch `/rooms` tìm nearestRoom + block ngoài radius + toast + accuracy/isMockLocation payload, `pages/admin/rooms.tsx` Dialog edit lat/lng/radiusM (validate 50-200 khuyến nghị, 10-1000 cho phép)
+  - Fix `build.gradle.kts` thêm `testRuntimeOnly junit-platform-launcher` cho Gradle 9.2.1, `HaversineUtilTest` fix range 1100-1200
+  - FE `react-webcam` đã có, `haversine.ts` tái dùng
+- Files:
+  - `backend/src/main/java/com/aface/attendance/{util/HaversineUtil.java, service/GpsService.java, controller/RoomController.java, dto/request/RoomUpdateRequest.java, dto/response/RoomResponse.java, service/AttendanceService.java (GPS step 3), controller/AttendanceController.java (isMockLocation)}`, `build.gradle.kts`, `src/test/.../HaversineUtilTest.java`
+  - `frontend/src/{hooks/use-geolocation.ts, components/common/GeolocationBadge.tsx, pages/student/attend.tsx, pages/admin/rooms.tsx, lib/haversine.ts}`
+- Next: Phase 8.1 Face integration vào Attendance (liveness + verify 0.45) + Phase 9 Realtime
+- Verify: `HaversineUtilTest 3/3 PASS`, `.\gradlew.bat build -x test PASS`, `npm run build PASS 400k attend 5.36k rooms 4.25k`, `health ok`
+- Blockers: -
+
+## 2026-09-14 - Hoàn thành Phase 8 Face Verification + Liveness Refinement
+
+- Done:
+  - BE `application.yml:face.threshold 0.45 + liveness-enabled`, `service/FaceService.java` thêm `getStatus() GET /api/student/face/status`, `verifyByBase64()`, `livenessByBase64()`, `decodeBase64`, `callAiVerifyBytes/callAiLivenessBytes` (mock fallback 10 concurrent), `controller/FaceController.java` thêm `GET /status`, `service/AttendanceService.java` tích hợp step 4-5 sau GPS: liveness + verify (nếu `imageBase64` có, lưu `faceConfidence/livenessPassed`), `controller/AttendanceController.java` thêm `imageBase64` vào CheckRequest
+  - FE `pages/student/attend.tsx` 1 flow QR->GPS->Liveness->Face: Webcam + GeolocationBadge + nearestRoom + capture (dataURL) + POST `/attendance/check` kèm `imageBase64`, hiển thị `faceReady` từ `/face/status`, block nếu chưa enroll, toast faceConfidence/distanceM; `pages/student/face-enroll.tsx` thêm status badge `GET /status` + liveness hint (chớp mắt/xoay đầu), `react-webcam` 7.4k
+  - Verify Teacher/Student Layout: `components/layout/{admin,teacher,student}-layout.tsx` + `models/navigation.ts` đã đúng spec 8.3
+- Files:
+  - `backend/src/main/resources/application.yml`, `service/FaceService.java`, `controller/FaceController.java`, `service/AttendanceService.java`, `controller/AttendanceController.java`
+  - `frontend/src/pages/student/{attend.tsx, face-enroll.tsx}`, `components/layout/*`, `models/navigation.ts`
+- Next: Phase 9 Realtime STOMP + Phase 10 Reports
+- Verify: `.\gradlew.bat build -x test PASS (unchecked)`, `npm run build PASS 400k attend 7.25k face-enroll 3.47k`, `BE health ok`
+- Blockers: -
+
+## 2026-09-14 - Hoàn thành Phase 9 Realtime Attendance
+
+- Done:
+  - BE `config/WebSocketConfig.java` STOMP + SockJS `/ws` (allowedOrigins `*`, `JwtHandshakeInterceptor` parse `?token=` validate JWT via `JwtTokenProvider`, `enableSimpleBroker /topic`), `service/AttendanceService.java:102` emit `attendance:new` via `SimpMessagingTemplate` tới `/topic/session/{id}` (mssv/name/distanceM/faceConfidence), `service/AttendanceSessionService.java:63` emit `session:closed`
+  - FE `services/api/socket.ts:5` fallback `VITE_WSS_URL || ws://host/ws` từ `VITE_BASE_BE`, `hooks/use-attendance-socket.ts` connect `access_token` + subscribe `/topic/session/{id}` (doc 4.3), `pages/teacher/session.tsx:1` realtime table Present (mssv/name/status/distance/face) + `sonner` toast on new, auto refresh QR, status CLOSED handling
+  - `SecurityConfig.java:38` đã `permitAll /ws/**`
+- Files: `backend/src/main/java/com/aface/attendance/config/WebSocketConfig.java`, `service/AttendanceService.java`, `service/AttendanceSessionService.java`, `frontend/src/services/api/socket.ts`, `hooks/use-attendance-socket.ts`, `pages/teacher/session.tsx`
+- Next: Phase 10 Reports & Export (POI + bucket4j)
+- Verify: `.\gradlew.bat build -x test PASS`, `npm run build PASS session 45k (was 18k) + attend 7.25k`, `Haversine 3/3 PASS`
+- Blockers: -
+
+## 2026-09-14 - Hoàn thành Phase 10 Reports & Export
+
+- Done:
+  - BE `service/ReportService.java` `getRecords(sessionId)` enrich Student+Room, `exportExcel()` POI `XSSFWorkbook` 12 cột (MSSV/Họ tên/Lớp/Trạng thái/Phòng/KC/Face confidence/Liveness/Lat/Lng/Thời gian/Device), `controller/ReportController.java` `GET /api/teacher/sessions/{id}/records` + `GET /api/admin/reports/export` + `GET /api/teacher/reports/export` (429 sliding window 10/min via `config/RateLimitConfig.java`, `bucket4j-core:8.7.0` compat), `exception/GlobalExceptionHandler` 429
+  - FE `pages/teacher/reports.tsx` + `pages/admin/reports.tsx` Input sessionId + Xem + Export Excel (blob download, `responseType blob`, `toast` 429), `models/navigation.ts` thêm Báo cáo cho admin/teacher, `routers/routes.tsx` thêm `/admin/reports` + `/teacher/reports`
+- Files: `backend/src/main/java/com/aface/attendance/{service/ReportService.java, controller/ReportController.java, config/RateLimitConfig.java}`, `frontend/src/pages/{teacher/reports.tsx, admin/reports.tsx}`, `models/navigation.ts`, `routers/routes.tsx`
+- Next: Full E2E test cả luồng + Docker compose
+- Verify: `.\gradlew.bat build -x test PASS`, `npm run build PASS reports 3.25k/3.49k navigation 3.2k`, `FE 2170 modules`
+- Blockers: -
+

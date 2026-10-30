@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Calendar, Camera, FileUp, History, LayoutDashboard, MapPin, QrCode, Users } from "lucide-react";
+import { BarChart3, CalendarDays, Camera, FileSpreadsheet, GraduationCap, History, LayoutDashboard, MapPin, Users } from "lucide-react";
 
 export interface NavItem {
   label: string;
@@ -10,27 +10,31 @@ export interface NavItem {
 
 export const adminNav: NavItem[] = [
   { label: "Tổng quan", path: "/admin", icon: LayoutDashboard },
+  { label: "Sinh viên", path: "/admin/students", icon: GraduationCap },
+  { label: "Giảng viên", path: "/admin/teachers", icon: Users },
+  { label: "Lớp học phần", path: "/admin/course-classes", icon: CalendarDays },
   {
-    label: "Nhập dữ liệu",
-    path: "/admin/import",
-    icon: FileUp,
+    label: "Nhập dữ liệu", path: "/admin/import", icon: FileSpreadsheet,
     children: [
-      { label: "Sinh viên", path: "/admin/import-students", icon: Users },
-      { label: "Thời khóa biểu", path: "/admin/import-timetable", icon: Calendar },
-      { label: "Đồng bộ thông tin", path: "/admin/enrollment-sync", icon: Users }
+      { label: "Sinh viên & lớp học phần", path: "/admin/import-students", icon: Users },
+      { label: "Giảng viên", path: "/admin/import-teachers", icon: GraduationCap },
+      { label: "Hồ sơ khuôn mặt", path: "/admin/import-faces", icon: Camera },
+      { label: "Thời khóa biểu", path: "/admin/import-timetable", icon: CalendarDays },
+      { label: "Đồng bộ đăng ký học", path: "/admin/enrollment-sync", icon: FileSpreadsheet },
+      { label: "Phòng học & GPS", path: "/admin/rooms", icon: MapPin }
     ]
   },
   { label: "Lịch sử nhập", path: "/admin/import-history", icon: History },
-  { label: "Phòng học", path: "/admin/rooms", icon: MapPin }
+  { label: "Báo cáo", path: "/admin/reports", icon: BarChart3 }
 ];
 
 export const teacherNav: NavItem[] = [
-  { label: "Lịch dạy", path: "/teacher", icon: Calendar },
-  { label: "Phiên điểm danh", path: "/teacher/session", icon: QrCode }
+  { label: "Lịch dạy", path: "/teacher", icon: CalendarDays },
+  { label: "Báo cáo lớp", path: "/teacher/reports", icon: BarChart3 }
 ];
 
 export const studentNav: NavItem[] = [
-  { label: "Lịch học", path: "/student", icon: Calendar },
-  { label: "Điểm danh", path: "/student/attend", icon: QrCode },
-  { label: "Đăng ký khuôn mặt", path: "/student/face-enroll", icon: Camera }
+  { label: "Lịch học", path: "/student", icon: CalendarDays },
+  { label: "Điểm danh", path: "/student/attend", icon: FileSpreadsheet },
+  { label: "Kiểm tra khuôn mặt", path: "/student/face-enroll", icon: Camera }
 ];

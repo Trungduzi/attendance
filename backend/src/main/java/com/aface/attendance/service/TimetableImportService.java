@@ -36,6 +36,12 @@ public class TimetableImportService {
     public TimetableImportPreviewResponse preview(MultipartFile file) {
         try (InputStream is = file.getInputStream(); Workbook wb = new XSSFWorkbook(is)) {
             Sheet sheet = wb.getSheetAt(0);
+            Row header = sheet.getRow(0);
+            if (header != null
+                    && getCellString(header.getCell(0)).toLowerCase(Locale.ROOT).startsWith("phong")
+                    && getCellString(header.getCell(1)).toLowerCase(Locale.ROOT).startsWith("lat")) {
+                throw new IllegalArgumentException("File này là danh sách phòng/GPS. Vui lòng import tại Admin > Phòng học (Import phòng & GPS).");
+            }
             List<TimetableImportPreviewResponse.RowPreview> previews = new ArrayList<>();
             int total = 0;
             for (int i = 1; i <= sheet.getLastRowNum(); i++) {
@@ -45,7 +51,7 @@ public class TimetableImportService {
                 String maHP = getCellString(row.getCell(0));
                 String tenHP = getCellString(row.getCell(1));
                 String lopHP = getCellString(row.getCell(2));
-                String giaoVien = getCellString(row.getCell(3));
+                String maGV = getCellString(row.getCell(3));
                 String ngay = getCellString(row.getCell(4));
                 String tietBD = getCellString(row.getCell(5));
                 String tietKT = getCellString(row.getCell(6));
@@ -54,7 +60,8 @@ public class TimetableImportService {
                 List<String> errors = new ArrayList<>();
                 if (maHP.isBlank()) errors.add("Thiếu Mã HP");
                 if (lopHP.isBlank()) errors.add("Thiếu Lớp HP");
-                if (giaoVien.isBlank()) errors.add("Thiếu Giáo viên");
+                if (maGV.isBlank()) errors.add("Thiếu Mã GV");
+                else if (teacherRepo.findByCode(maGV).isEmpty()) errors.add("Mã GV chưa tồn tại; hãy import giảng viên trước");
                 if (ngay.isBlank()) errors.add("Thiếu Ngày");
                 else if (parseDate(ngay) == null) errors.add("Ngày sai định dạng (yyyy-MM-dd hoặc dd/MM/yyyy)");
                 if (!tietBD.isBlank() && !isInt(tietBD)) errors.add("Tiết BD phải là số");
@@ -65,7 +72,7 @@ public class TimetableImportService {
                 if (errors.isEmpty()) {
                     mapping.setCourse(courseRepo.findByCode(maHP).isPresent() ? "Đã tồn tại" : "Sẽ tạo mới");
                     mapping.setCourseClass(classRepo.findByCode(lopHP).isPresent() ? "Đã tồn tại" : "Sẽ tạo mới");
-                    mapping.setTeacher(teacherRepo.findByName(giaoVien).isPresent() ? "Đã tồn tại" : "Sẽ tạo mới");
+                    mapping.setTeacher(teacherRepo.findByCode(maGV).isPresent() ? "Đã tồn tại" : "Không tìm thấy Mã GV");
                     mapping.setRoom(roomRepo.findByName(phong).isPresent() ? "Đã tồn tại" : "Sẽ tạo mới");
                     mapping.setSchedule("Sẽ tạo lịch học");
                 } else {
@@ -78,7 +85,7 @@ public class TimetableImportService {
 
                 previews.add(TimetableImportPreviewResponse.RowPreview.builder()
                         .rowNum(i + 1)
-                        .maHP(maHP).tenHP(tenHP).lopHP(lopHP).giaoVien(giaoVien)
+                        .maHP(maHP).tenHP(tenHP).lopHP(lopHP).giaoVien(maGV)
                         .ngay(ngay).tietBD(tietBD).tietKT(tietKT).phong(phong)
                         .errors(errors)
                         .mapping(mapping)
@@ -87,6 +94,8 @@ public class TimetableImportService {
             }
             int valid = (int) previews.stream().filter(TimetableImportPreviewResponse.RowPreview::isValid).count();
             return TimetableImportPreviewResponse.builder().totalRows(total).validRows(valid).errorRows(total - valid).preview(previews).build();
+        } catch (IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             throw new IllegalArgumentException("Không đọc được file Excel: " + e.getMessage(), e);
         }
@@ -113,7 +122,7 @@ public class TimetableImportService {
                 String maHP = row.getMaHP() != null ? row.getMaHP().trim() : "";
                 String tenHP = row.getTenHP() != null ? row.getTenHP().trim() : maHP;
                 String lopHP = row.getLopHP().trim();
-                String giaoVien = row.getGiaoVien().trim();
+                String maGV = row.getGiaoVien().trim();
                 String phongName = row.getPhong().trim();
                 LocalDate date = parseDate(row.getNgay());
                 Integer tietBD = isInt(row.getTietBD()) ? Integer.parseInt(row.getTietBD().trim()) : null;
@@ -127,9 +136,8 @@ public class TimetableImportService {
                 boolean wasCourseNew = course == null;
                 if (wasCourseNew) { course = courseRepo.save(Course.builder().id(UUID.randomUUID()).code(maHP).name(tenHP.isBlank() ? maHP : tenHP).build()); createdIds.add("course:" + course.getId()); }
 
-                Teacher teacher = teacherRepo.findByName(giaoVien).orElse(null);
-                boolean wasTeacherNew = teacher == null;
-                if (wasTeacherNew) { teacher = teacherRepo.save(Teacher.builder().id(UUID.randomUUID()).name(giaoVien).build()); createdIds.add("teacher:" + teacher.getId()); }
+                Teacher teacher = teacherRepo.findByCode(maGV)
+                        .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Mã GV: " + maGV + ". Hãy import danh sách giảng viên trước."));
 
                 Room room = roomRepo.findByName(phongName).orElse(null);
                 boolean wasRoomNew = room == null;
@@ -140,14 +148,17 @@ public class TimetableImportService {
                 if (wasClassNew) { cc = classRepo.save(CourseClass.builder().id(UUID.randomUUID()).code(lopHP).courseId(course.getId()).teacherId(teacher.getId()).build()); createdIds.add("class:" + cc.getId()); }
                 else if (cc.getTeacherId() == null || !cc.getTeacherId().equals(teacher.getId())) { cc.setTeacherId(teacher.getId()); classRepo.save(cc); }
 
-                Schedule sch = Schedule.builder().id(UUID.randomUUID()).courseClassId(cc.getId()).roomId(room.getId()).date(date).startTiet(tietBD).endTiet(tietKT).build();
-                scheduleRepo.save(sch);
-                createdIds.add("schedule:" + sch.getId());
+                boolean exists = scheduleRepo.existsByCourseClassIdAndRoomIdAndDateAndStartTietAndEndTiet(cc.getId(), room.getId(), date, tietBD, tietKT);
+                if (!exists) {
+                    Schedule sch = Schedule.builder().id(UUID.randomUUID()).courseClassId(cc.getId()).roomId(room.getId()).date(date).startTiet(tietBD).endTiet(tietKT).build();
+                    scheduleRepo.save(sch);
+                    createdIds.add("schedule:" + sch.getId());
+                    createdSchedules++;
+                }
 
                 String createdIdsJson = objectMapper.writeValueAsString(createdIds);
                 details.add(ImportHistoryDetail.builder().historyId(historyId).rowNum(idx+1).data(dataJson).status("CREATED").createdIds(createdIdsJson).build());
                 rowResults.add(Map.of("lopHP", lopHP, "status", "ok"));
-                createdSchedules++;
             } catch (Exception e) {
                 rowResults.add(Map.of("lopHP", row.getLopHP() != null ? row.getLopHP() : "?", "status", "fail", "error", e.getMessage()));
                 throw new IllegalArgumentException("Lỗi dòng LopHP " + row.getLopHP() + ": " + e.getMessage(), e);

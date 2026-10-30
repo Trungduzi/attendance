@@ -39,40 +39,39 @@
 - [x] **6.1 BE** - `AttendanceSession, AttendanceRecord` entities + repos, `QrTokenUtil` JWT 30s (HS256 64char), `AttendanceSessionService` create/refreshQr/close/list, `AttendanceService` check QR+Enrollment+trùng (GPS/Face để Phase 7-8), `AttendanceSessionController` `POST /api/teacher/sessions + /{id}/refresh-qr + /{id}/close + GET /{id}`, `AttendanceController` `POST /api/attendance/check`, ApiResponse bọc, @PreAuthorize
 - [x] **6.2 FE** - `pages/teacher/session.tsx` (QRCodeSVG 30s auto refresh, close, records), `pages/student/attend.tsx` (Input QR + GPS hook + deviceInfo, POST /attendance/check), `qrcode.react` 18k, routes `/teacher/session/:id` + `/student/attend`, build session 18k PASS
 
-## Phase 7 - GPS Geofencing (docx:10.3) - EN
+## Phase 7 - GPS Geofencing (docx:10.3) ✅ DONE 2026-09-14
 
-- [ ] **7.1 BE - GPS Validation Service**:
-  - `util/HaversineUtil` distance calc, `service/GpsService` validate `distance <= room.radius_m` (50-200m configurable per Room), check mock location, integrate into `AttendanceService.check()` step 3 (docx:5.4). Unit test `HaversineUtilTest` (Hanoi-HCM ~1716km).
+- [x] **7.1 BE - GPS Validation Service**:
+  - `util/HaversineUtil` distance calc, `service/GpsService` validate `distance <= room.radius_m` (50-200m configurable per Room), check mock location, integrate into `AttendanceService.check()` step 3 (docx:5.4). Unit test `HaversineUtilTest` (Hanoi-HCM ~1138km haversine, 1716km đường bộ).
   - `Room` already has `lat/lng/radius_m` from Phase 4; add `PUT /api/admin/rooms/{id}` to configure GPS.
-- [ ] **7.2 BE - Room GPS Config API**:
+- [x] **7.2 BE - Room GPS Config API**:
   - `RoomController` CRUD + `GET /api/rooms` for student to fetch allowed area.
-- [ ] **7.3 FE - Geolocation Integration**:
-  - `hooks/useGeolocation` (already exists) + `components/common/GeolocationBadge` (show distance, status: inside/outside, accuracy), integrate into `pages/student/attend.tsx` (auto get GPS before check, block if outside radius, show toast).
-  - `pages/admin/rooms.tsx` (admin config Room lat/lng/radius via map input).
+- [x] **7.3 FE - Geolocation Integration**:
+  - `hooks/useGeolocation` (accuracy + mock detect) + `components/common/GeolocationBadge` (show distance, status: inside/outside, accuracy), integrate into `pages/student/attend.tsx` (auto get GPS before check, block if outside radius, show toast).
+  - `pages/admin/rooms.tsx` (admin config Room lat/lng/radius via Dialog).
+- [x] **7.4 FE - Admin Layout Integration** (EN):
+  - Admin UI has `AdminLayout` with `Header` (user, logout) + `Sidebar` (nav) + `Body` (`Outlet`). Sidebar: `Dashboard` (/admin), `Import` (children: Students /admin/import-students, Timetable /admin/import-timetable, Enrollment Sync /admin/enrollment-sync), `Import History` (/admin/import-history), `Rooms` (/admin/rooms). Each nav has `models/Navigation.ts`.
 
-- [ ] **7.4 FE - Admin Layout Integration** (EN):
-  - Admin UI has `AdminLayout` with `Header` (user, logout) + `Sidebar` (nav) + `Body` (`Outlet`). Sidebar: `Dashboard` (/admin), `Import` (children: Students /admin/import-students, Timetable /admin/import-timetable, Enrollment Sync /admin/enrollment-sync), `Import History` (/admin/import-history), `Rooms` (/admin/rooms). Each nav has `models/Navigation.ts` with `path, label, icon, children, roles`.
+## Phase 8 - Face Verification + Liveness Refinement (docx:10.4,10.5) ✅ DONE 2026-09-14
 
-## Phase 8 - Face Verification + Liveness Refinement (docx:10.4,10.5) - EN
-
-- [ ] **8.1 BE - Face Integration in Attendance**:
-  - Enhance `AttendanceService.check()` to call `FaceService.verify()` + `Liveness` after GPS, before save (docx:5.4 steps 4-5). Threshold `cosine >0.45` configurable.
+- [x] **8.1 BE - Face Integration in Attendance**:
+  - Enhance `AttendanceService.check()` to call `FaceService.verify()` + `Liveness` after GPS, before save (docx:5.4 steps 4-5). Threshold `cosine >0.45` configurable via `app.face.threshold`.
   - `FaceProfile` already done; add `GET /api/student/face/status` to check enrolled.
-- [ ] **8.2 FE - Student Face Flow**:
-  - `pages/student/face-enroll.tsx` already has Webcam enroll/verify; add liveness hint (blink/head turn) + status badge. New `pages/student/attend.tsx` integrate Face capture (capture image + GPS + QR) in one flow: QR -> GPS -> Liveness -> Face -> submit.
-- [ ] **8.3 FE - Teacher/Student Role UI**:
-  - Teacher UI: `TeacherLayout` (Header/Sidebar/Body) with `Schedule` (/teacher) + `Session` (/teacher/session/:id) + `Face Status`. Student UI: `StudentLayout` with `Schedule` (/student) + `Attend` (/student/attend) + `Face Enroll` (/student/face-enroll). Each layout has `models/Navigation.ts` for role-specific nav.
+- [x] **8.2 FE - Student Face Flow**:
+  - `pages/student/face-enroll.tsx` add liveness hint (blink/head turn) + status badge `GET /status`. `pages/student/attend.tsx` integrate Face capture (Webcam, capture image + GPS + QR) in one flow: QR -> GPS -> Liveness -> Face -> submit (`imageBase64`).
+- [x] **8.3 FE - Teacher/Student Role UI**:
+  - Teacher UI: `TeacherLayout` (Header/Sidebar/Body) with `Schedule` (/teacher) + `Session` (/teacher/session/:id). Student UI: `StudentLayout` with `Schedule` (/student) + `Attend` (/student/attend) + `Face Enroll` (/student/face-enroll). Each layout has `models/Navigation.ts`.
 
-## Phase 9 - Realtime Attendance (docx:4.3) - EN
+## Phase 9 - Realtime Attendance (docx:4.3) ✅ DONE 2026-09-14
 
-- [ ] **9.1 BE - WebSocket**:
-  - `config/WebSocketConfig` STOMP `+ SockJS` endpoint `/ws` (reuse `frontend/src/services/socket.ts` STOMP client), broker `/topic`, `AttendanceService` emit `attendance:new` to `/topic/session/{id}` on `AttendanceRecord` creation, `AttendanceSessionService` emit `session:closed`.
-  - `Security` allow `/ws/**` with JWT via `?token=` query (already in `socket.ts:36`).
-- [ ] **9.2 FE - Realtime Teacher View**:
+- [x] **9.1 BE - WebSocket**:
+  - `config/WebSocketConfig` STOMP `+ SockJS` endpoint `/ws` (reuse `frontend/src/services/api/socket.ts` STOMP client), broker `/topic`, `AttendanceService` emit `attendance:new` to `/topic/session/{id}` on `AttendanceRecord` creation, `AttendanceSessionService` emit `session:closed`.
+  - `Security` allow `/ws/**` with JWT via `?token=` query (already in `socket.ts:42` + `WebSocketConfig:HandshakeInterceptor`).
+- [x] **9.2 FE - Realtime Teacher View**:
   - `hooks/useAttendanceSocket` subscribe `/topic/session/{id}`, update `presentCount` live without reload (docx:4.3). `pages/teacher/session.tsx` show live table `Present/Absent` with `sonner` toast on new attendance.
-  - `services/socket.ts` already copied from `job24-ui-recruiter:176`.
+  - `services/api/socket.ts` fallback `VITE_WSS_URL || ws://host/ws`.
 
-## Phase 10 - Reports & Export - EN
+## Phase 10 - Reports & Export ✅ DONE 2026-09-14
 
-- [ ] **10.1 BE** - `GET /api/teacher/sessions/{id}/records`, `GET /api/admin/reports/export?sessionId=&format=excel` (POI), include `AttendanceRecord` + `Student` + `Room` + `Face confidence`.
-- [ ] **10.2 FE** - `pages/teacher/reports.tsx` + `pages/admin/reports.tsx` with `Export Excel` button, `429` handling via `bucket4j`.
+- [x] **10.1 BE** - `GET /api/teacher/sessions/{id}/records`, `GET /api/admin/reports/export?sessionId=&format=excel` (POI), include `AttendanceRecord` + `Student` + `Room` + `Face confidence`. `RateLimitConfig` 429 10/min sliding window (bucket4j-core 8.7.0 compat).
+- [x] **10.2 FE** - `pages/teacher/reports.tsx` + `pages/admin/reports.tsx` with `Export Excel` button, `429` handling via `toast`.

@@ -7,6 +7,8 @@ import com.aface.attendance.entity.User;
 import com.aface.attendance.repository.*;
 import com.aface.attendance.util.QrTokenUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -17,6 +19,7 @@ import java.util.*;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AttendanceSessionService {
 
     private final AttendanceSessionRepository sessionRepo;
@@ -26,6 +29,7 @@ public class AttendanceSessionService {
     private final EnrollmentRepository enrollmentRepo;
     private final StudentRepository studentRepo;
     private final QrTokenUtil qrTokenUtil;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Transactional
     public Map<String, Object> create(UUID scheduleId) {
@@ -66,6 +70,10 @@ public class AttendanceSessionService {
         session.setClosedAt(Instant.now());
         sessionRepo.save(session);
         long present = recordRepo.countBySessionId(sessionId);
+        try {
+            messagingTemplate.convertAndSend("/topic/session/" + sessionId, Map.of("type", "session:closed", "sessionId", sessionId.toString(), "status", "CLOSED"));
+            log.debug("WS emit session:closed {}", sessionId);
+        } catch (Exception e) { log.warn("WS close emit failed {}", e.getMessage()); }
         return Map.of("sessionId", sessionId.toString(), "status", "CLOSED", "presentCount", present);
     }
 

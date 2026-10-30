@@ -1,10 +1,13 @@
 package com.aface.attendance.service;
 
 import com.aface.attendance.entity.AttendanceRecord;
+import com.aface.attendance.entity.Room;
 import com.aface.attendance.entity.User;
 import com.aface.attendance.repository.*;
 import com.aface.attendance.util.QrTokenUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -15,16 +18,32 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AttendanceService {
 
     private final AttendanceSessionRepository sessionRepo;
     private final AttendanceRecordRepository recordRepo;
     private final StudentRepository studentRepo;
     private final EnrollmentRepository enrollmentRepo;
+    private final ScheduleRepository scheduleRepo;
+    private final RoomRepository roomRepo;
     private final QrTokenUtil qrTokenUtil;
+    private final GpsService gpsService;
+    private final FaceService faceService;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Transactional
     public Map<String, Object> check(String qrToken, Double lat, Double lng, String deviceInfo) {
+        return check(qrToken, lat, lng, deviceInfo, null, null);
+    }
+
+    @Transactional
+    public Map<String, Object> check(String qrToken, Double lat, Double lng, String deviceInfo, Boolean isMockLocation) {
+        return check(qrToken, lat, lng, deviceInfo, isMockLocation, null);
+    }
+
+    @Transactional
+    public Map<String, Object> check(String qrToken, Double lat, Double lng, String deviceInfo, Boolean isMockLocation, String imageBase64) {
         // 1. QR/Session - docx:5.4 bước 1
         UUID sessionId;
         try {
@@ -41,11 +60,35 @@ public class AttendanceService {
         if (!enrollmentRepo.existsByStudentIdAndCourseClassId(student.getId(), session.getCourseClassId())) {
             throw new IllegalArgumentException("Bạn không thuộc lớp học phần này, không thể điểm danh");
         }
+        // 3. GPS - docx:5.4 bước 3 - geofencing room.radius_m
+        double distanceM = 0;
+        // Resolve room via schedule -> roomId
+        var scheduleOpt = scheduleRepo.findById(session.getScheduleId());
+        Room room = null;
+        if (scheduleOpt.isPresent() && scheduleOpt.get().getRoomId() != null) {
+            room = roomRepo.findById(scheduleOpt.get().getRoomId()).orElse(null);
+        }
+        var gpsResult = gpsService.validate(lat, lng, room, isMockLocation);
+        distanceM = gpsResult.getDistanceM();
+
+        // 4. Liveness + 5. Face - docx:5.4 steps 4-5 (Phase 8 refinement) - optional if imageBase64 provided
+        Double faceConfidence = null;
+        Boolean livenessPassed = null;
+        if (imageBase64 != null && !imageBase64.isBlank()) {
+            // liveness first
+            var liveRes = faceService.livenessByBase64(imageBase64);
+            livenessPassed = Boolean.TRUE.equals(liveRes.get("passed"));
+            // verify face (throws if not matched)
+            var verifyRes = faceService.verifyByBase64(imageBase64);
+            Object conf = verifyRes.get("confidence");
+            faceConfidence = conf instanceof Number n ? n.doubleValue() : null;
+            livenessPassed = true;
+        }
+
         // 6. Check trùng - docx:6
         if (recordRepo.existsBySessionIdAndStudentId(sessionId, student.getId())) {
             throw new IllegalArgumentException("Bạn đã điểm danh rồi");
         }
-        // 3. GPS, 4. Liveness, 5. Face sẽ làm Phase 7-8, hiện tại bỏ qua, chỉ lưu lat/lng nếu có
         AttendanceRecord record = AttendanceRecord.builder()
                 .id(UUID.randomUUID())
                 .sessionId(sessionId)
@@ -53,10 +96,39 @@ public class AttendanceService {
                 .status("PRESENT")
                 .lat(lat)
                 .lng(lng)
+                .distanceM(distanceM)
+                .faceConfidence(faceConfidence)
+                .livenessPassed(livenessPassed)
                 .deviceInfo(deviceInfo)
                 .build();
         recordRepo.save(record);
-        return Map.of("sessionId", sessionId.toString(), "studentId", student.getId().toString(), "status", "PRESENT", "message", "Điểm danh thành công");
+        // Realtime emit docentes: /topic/session/{id} - docx:4.3
+        try {
+            var payload = new java.util.HashMap<String,Object>();
+            payload.put("type", "attendance:new");
+            payload.put("sessionId", sessionId.toString());
+            payload.put("studentId", student.getId().toString());
+            payload.put("mssv", student.getMssv());
+            payload.put("name", student.getName());
+            payload.put("status", "PRESENT");
+            payload.put("distanceM", distanceM);
+            if (faceConfidence != null) payload.put("faceConfidence", faceConfidence);
+            if (livenessPassed != null) payload.put("livenessPassed", livenessPassed);
+            payload.put("createdAt", java.time.Instant.now().toString());
+            messagingTemplate.convertAndSend("/topic/session/" + sessionId, payload);
+            log.debug("WS emit attendance:new session={} student={}", sessionId, student.getMssv());
+        } catch (Exception e) {
+            log.warn("WS emit failed {}", e.getMessage());
+        }
+        var res = new java.util.HashMap<String,Object>();
+        res.put("sessionId", sessionId.toString());
+        res.put("studentId", student.getId().toString());
+        res.put("status", "PRESENT");
+        res.put("distanceM", distanceM);
+        if (faceConfidence != null) res.put("faceConfidence", faceConfidence);
+        if (livenessPassed != null) res.put("livenessPassed", livenessPassed);
+        res.put("message", "Điểm danh thành công");
+        return res;
     }
 
     private UUID getCurrentStudentId() {
