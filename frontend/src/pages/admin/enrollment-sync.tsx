@@ -1,160 +1,17 @@
 import { useState } from "react";
-
+import * as XLSX from "xlsx";
 import axiosInstance from "@/services/api/axios";
+import { CheckCircle2, FileSpreadsheet, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { z } from "zod";
-
 import { ExcelDropzone } from "@/components/common/ExcelDropzone";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
-interface PreviewRow {
-  mssv: string;
-  lopHP: string;
-}
-
-const rowSchema = z.object({
-  mssv: z
-    .string()
-    .min(1, "MSSV không được để trống")
-    .regex(/^[A-Za-z0-9_-]{1,20}$/, "MSSV sai định dạng"),
-  lopHP: z.string().min(1, "Lớp HP không được để trống")
-});
+type Row = { mssv: string; lopHP: string };
 
 export default function EnrollmentSyncPage() {
-  const [rows, setRows] = useState<PreviewRow[]>([]);
-  const [syncing, setSyncing] = useState(false);
-  const [result, setResult] = useState<{ created: number; skipped: number; total: number } | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [mssv, setMssv] = useState("");
-  const [lopHP, setLopHP] = useState("");
-  const [errors, setErrors] = useState<{ mssv?: string; lopHP?: string }>({});
-
-  const handleFile = async (_file: File) => {
-    toast.info("Đang đọc file - nếu lỗi hãy nhập tay MSSV + Lớp HP bên dưới");
-    setRows([{ mssv: "SV002", lopHP: "L01-HP001" }]);
+  const [rows, setRows] = useState<Row[]>([]); const [fileName, setFileName] = useState(""); const [syncing, setSyncing] = useState(false); const [result, setResult] = useState<{ created: number; skipped: number; total: number } | null>(null);
+  const readFile = async (file: File) => {
+    try { const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" }); const sheet = workbook.Sheets[workbook.SheetNames[0]]; const data = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "" }); const parsed = data.slice(1).map((cells) => ({ mssv: String(cells[0] ?? "").trim(), lopHP: String(cells[1] ?? "").trim() })).filter((row) => row.mssv && row.lopHP); if (!parsed.length) throw new Error("Không tìm thấy dòng hợp lệ. File cần hai cột: MSSV | Lớp HP."); setRows([...new Map(parsed.map((row) => [`${row.mssv}|${row.lopHP}`, row])).values()]); setFileName(file.name); setResult(null); toast.success(`Đã đọc ${parsed.length} dòng đăng ký học`); } catch (error) { toast.error(error instanceof Error ? error.message : "Không thể đọc file Excel"); }
   };
-
-  const handleAdd = () => {
-    const parsed = rowSchema.safeParse({ mssv: mssv.trim(), lopHP: lopHP.trim() });
-    if (!parsed.success) {
-      const fieldErrors: typeof errors = {};
-      parsed.error.issues.forEach((e) => {
-        const key = String(e.path[0]);
-        if (key === "mssv") fieldErrors.mssv = e.message;
-        if (key === "lopHP") fieldErrors.lopHP = e.message;
-      });
-      setErrors(fieldErrors);
-      return;
-    }
-    setRows([...rows, { mssv: parsed.data.mssv, lopHP: parsed.data.lopHP }]);
-    setMssv("");
-    setLopHP("");
-    setErrors({});
-    setDialogOpen(false);
-    toast.success("Đã thêm dòng");
-  };
-
-  const handleSync = async () => {
-    if (rows.length === 0) return toast.error("Chưa có dòng để đồng bộ");
-    setSyncing(true);
-    try {
-      const { data } = await axiosInstance.post("/admin/enrollments/sync", { rows });
-      setResult(data);
-      toast.success(`Đồng bộ xong: tạo ${data.created}, bỏ qua ${data.skipped}/${data.total}`);
-    } catch (e: unknown) {
-      toast.error((e as { message?: string })?.message || "Đồng bộ thất bại");
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  return (
-    <div className="mx-auto max-w-4xl p-6">
-      <h1 className="mb-1 text-2xl font-semibold">Đồng bộ SV ↔ Lớp HP</h1>
-      <p className="mb-4 text-sm text-muted-foreground">
-        Url riêng ADMIN: POST /api/admin/enrollments/sync - Body: [{`{mssv, lopHP}`}]. Sau khi import SV + TKB, cần đồng
-        bộ để SV thấy lịch.
-      </p>
-      <ExcelDropzone onFile={handleFile} />
-      <div className="mt-4 flex gap-2">
-        <Button variant="outline" className="cursor-pointer" onClick={() => setDialogOpen(true)}>
-          Thêm dòng tay
-        </Button>
-        <Button className="cursor-pointer" onClick={handleSync} disabled={syncing || rows.length === 0}>
-          {syncing ? "Đang đồng bộ..." : `Đồng bộ ${rows.length} dòng`}
-        </Button>
-      </div>
-      {rows.length > 0 && (
-        <div className="mt-4 overflow-x-auto rounded border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted">
-              <tr>
-                <th className="p-2 text-left">MSSV</th>
-                <th className="p-2 text-left">Lớp HP</th>
-                <th className="p-2 text-left">Hành động</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i} className="border-t">
-                  <td className="p-2">{r.mssv}</td>
-                  <td className="p-2">{r.lopHP}</td>
-                  <td className="p-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="cursor-pointer text-destructive"
-                      onClick={() => setRows(rows.filter((_, idx) => idx !== i))}
-                    >
-                      Xóa
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {result && (
-        <p className="mt-3 text-sm">
-          Kết quả: tạo {result.created}, bỏ qua {result.skipped}/{result.total}
-        </p>
-      )}
-
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Thêm dòng đồng bộ</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4 py-2">
-            <div className="grid gap-2">
-              <Label htmlFor="mssv">MSSV</Label>
-              <Input id="mssv" value={mssv} onChange={(e) => setMssv(e.target.value)} placeholder="VD: SV002" />
-              {errors.mssv && <p className="text-sm text-destructive">{errors.mssv}</p>}
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="lopHP">Lớp HP</Label>
-              <Input id="lopHP" value={lopHP} onChange={(e) => setLopHP(e.target.value)} placeholder="VD: L01-HP001" />
-              {errors.lopHP && <p className="text-sm text-destructive">{errors.lopHP}</p>}
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" className="cursor-pointer" onClick={() => setDialogOpen(false)}>
-              Hủy
-            </Button>
-            <Button className="cursor-pointer" onClick={handleAdd}>
-              Thêm
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
-export function Component() {
-  return <EnrollmentSyncPage />;
+  const sync = async () => { if (!rows.length) return; setSyncing(true); try { const { data } = await axiosInstance.post("/admin/enrollments/sync", { rows }); const value = (data as { data?: { created: number; skipped: number; total: number } }).data ?? data as { created: number; skipped: number; total: number }; setResult(value); toast.success("Đã đồng bộ đăng ký học phần"); } finally { setSyncing(false); } };
+  return <div className="mx-auto max-w-5xl"><div><p className="text-sm font-bold uppercase tracking-[.14em] text-sky-700">Bước 3 trong 4</p><h1 className="mt-1 font-serif text-3xl font-semibold">Đồng bộ đăng ký học phần</h1><p className="mt-2 text-sm leading-6 text-slate-600">Tải file <b>03_Dang_ky_hoc_phan.xlsx</b> sau khi đã import Sinh viên và Thời khóa biểu. Mỗi dòng gắn một sinh viên vào một lớp học phần.</p></div><div className="mt-6 grid gap-4 sm:grid-cols-3">{[["1", "Sinh viên", "01_Sinh_vien.xlsx"], ["2", "Thời khóa biểu", "02_Lich_hoc_theo_buoi.xlsx"], ["3", "Đăng ký học", "03_Dang_ky_hoc_phan.xlsx"]].map(([step, title, file]) => <div key={step} className={`rounded-xl border p-4 ${step === "3" ? "border-sky-300 bg-sky-50" : "border-slate-200 bg-white"}`}><p className="text-xs font-bold text-sky-700">BƯỚC {step}</p><p className="mt-1 font-semibold">{title}</p><p className="mt-1 text-xs text-slate-500">{file}</p></div>)}</div><section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><ExcelDropzone onFile={readFile} hint="Cột 1: MSSV | Cột 2: Lớp HP" />{fileName && <p className="mt-4 flex items-center gap-2 text-sm text-slate-600"><FileSpreadsheet className="h-4 w-4 text-sky-700" />{fileName} · {rows.length} dòng hợp lệ</p>}{rows.length > 0 && <><div className="mt-5 overflow-hidden rounded-xl border border-slate-200"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">MSSV</th><th className="px-4 py-3">Lớp học phần</th></tr></thead><tbody>{rows.slice(0, 12).map((row) => <tr key={`${row.mssv}-${row.lopHP}`} className="border-t border-slate-100"><td className="px-4 py-3">{row.mssv}</td><td className="px-4 py-3">{row.lopHP}</td></tr>)}</tbody></table></div>{rows.length > 12 && <p className="mt-3 text-sm text-slate-500">Đang xem 12/{rows.length} dòng.</p>}<button onClick={() => void sync()} disabled={syncing} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60"><Upload className="h-4 w-4" />{syncing ? "Đang đồng bộ..." : `Xác nhận đồng bộ ${rows.length} dòng`}</button></>}{result && <div className="mt-5 flex gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><CheckCircle2 className="h-5 w-5 shrink-0" /><span>Hoàn tất: tạo {result.created}, bỏ qua {result.skipped}, tổng {result.total} dòng.</span></div>}</section></div>;
 }

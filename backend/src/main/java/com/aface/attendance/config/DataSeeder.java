@@ -1,6 +1,8 @@
 package com.aface.attendance.config;
 
+import com.aface.attendance.entity.Student;
 import com.aface.attendance.entity.User;
+import com.aface.attendance.repository.StudentRepository;
 import com.aface.attendance.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,17 +19,20 @@ import java.util.UUID;
 public class DataSeeder implements ApplicationRunner {
 
     private final UserRepository userRepository;
+    private final StudentRepository studentRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Override
     public void run(ApplicationArguments args) {
         seedUser("admin", "123456", "ADMIN", "admin@aface.local");
         seedUser("teacher01", "123456", "TEACHER", "teacher01@aface.local");
-        seedUser("sv001", "123456", "STUDENT", "sv001@aface.local");
+        User sv001 = seedUser("sv001", "123456", "STUDENT", "sv001@aface.local");
+        seedStudent(sv001, "SV001", "Sinh viên mẫu", "CNTT01", "2023", "sv001@aface.local");
     }
 
-    private void seedUser(String username, String password, String role, String email) {
-        if (userRepository.existsByUsername(username)) return;
+    private User seedUser(String username, String password, String role, String email) {
+        User existing = userRepository.findByUsername(username).orElse(null);
+        if (existing != null) return existing;
         User u = User.builder()
                 .id(UUID.randomUUID())
                 .username(username)
@@ -38,5 +43,30 @@ public class DataSeeder implements ApplicationRunner {
                 .build();
         userRepository.save(u);
         log.info("Seeded user {} / {}", username, role);
+        return u;
+    }
+
+    private void seedStudent(User user, String mssv, String name, String className, String courseYear, String email) {
+        if (user == null) return;
+        Student existing = studentRepository.findByMssv(mssv).orElse(null);
+        if (existing != null) {
+            if (existing.getUserId() == null) {
+                existing.setUserId(user.getId());
+                studentRepository.save(existing);
+                log.info("Linked student {} to user {}", mssv, user.getUsername());
+            }
+            return;
+        }
+        Student s = Student.builder()
+                .id(UUID.randomUUID())
+                .userId(user.getId())
+                .mssv(mssv)
+                .name(name)
+                .className(className)
+                .courseYear(courseYear)
+                .email(email)
+                .build();
+        studentRepository.save(s);
+        log.info("Seeded student {} linked to user {}", mssv, user.getUsername());
     }
 }

@@ -20,7 +20,7 @@ public class AttendanceController {
     @PostMapping("/check")
     @PreAuthorize("hasAnyRole('STUDENT','ADMIN')")
     public ResponseEntity<ApiResponse<Map<String,Object>>> check(@RequestBody CheckRequest req) {
-        return ResponseEntity.ok(ApiResponse.success(service.check(req.getQrToken(), req.getLat(), req.getLng(), req.getDeviceInfo()), "Điểm danh thành công"));
+        return ResponseEntity.ok(ApiResponse.success(service.check(req.getQrToken(), req.getLat(), req.getLng(), req.getDeviceInfo(), req.getIsMockLocation(), req.getImageBase64()), "Điểm danh thành công"));
     }
 
     @Data
@@ -29,5 +29,7 @@ public class AttendanceController {
         private Double lat;
         private Double lng;
         private String deviceInfo;
+        private Boolean isMockLocation;
+        private String imageBase64;
     }
 }

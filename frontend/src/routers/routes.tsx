@@ -65,11 +65,20 @@ const router = createBrowserRouter([
             lazy: async () => ({ Component: (await import("@/components/layout/admin-layout")).default }),
             children: [
               { index: true, lazy: async () => ({ Component: (await import("@/pages/admin/dashboard")).default }) },
+              { path: "students", lazy: async () => ({ Component: (await import("@/pages/admin/students")).default }) },
+              { path: "students/:id", lazy: async () => ({ Component: (await import("@/pages/admin/directory-detail")).default }) },
+              { path: "teachers", lazy: async () => ({ Component: (await import("@/pages/admin/teachers")).default }) },
+              { path: "teachers/:id", lazy: async () => ({ Component: (await import("@/pages/admin/directory-detail")).default }) },
+              { path: "course-classes", lazy: async () => ({ Component: (await import("@/pages/admin/course-classes")).default }) },
+              { path: "course-classes/:id", lazy: async () => ({ Component: (await import("@/pages/admin/directory-detail")).default }) },
               { path: "import-students", lazy: async () => ({ Component: (await import("@/pages/admin/import-students")).default }) },
+              { path: "import-teachers", lazy: async () => ({ Component: (await import("@/pages/admin/import-teachers")).default }) },
+              { path: "import-faces", lazy: async () => ({ Component: (await import("@/pages/admin/import-faces")).default }) },
               { path: "import-timetable", lazy: async () => ({ Component: (await import("@/pages/admin/import-timetable")).default }) },
               { path: "import-history", lazy: async () => ({ Component: (await import("@/pages/admin/import-history")).default }) },
               { path: "enrollment-sync", lazy: async () => ({ Component: (await import("@/pages/admin/enrollment-sync")).default }) },
-              { path: "rooms", lazy: async () => ({ Component: (await import("@/pages/admin/rooms")).default }) }
+              { path: "rooms", lazy: async () => ({ Component: (await import("@/pages/admin/rooms")).default }) },
+              { path: "reports", lazy: async () => ({ Component: (await import("@/pages/admin/reports")).default }) }
             ]
           }
         ]
@@ -86,7 +95,8 @@ const router = createBrowserRouter([
             lazy: async () => ({ Component: (await import("@/components/layout/teacher-layout")).default }),
             children: [
               { index: true, lazy: async () => ({ Component: (await import("@/pages/teacher/schedule")).default }) },
-              { path: "session/:id", lazy: async () => ({ Component: (await import("@/pages/teacher/session")).default }) }
+              { path: "session/:id", lazy: async () => ({ Component: (await import("@/pages/teacher/session")).default }) },
+              { path: "reports", lazy: async () => ({ Component: (await import("@/pages/teacher/reports")).default }) }
             ]
           }
         ]

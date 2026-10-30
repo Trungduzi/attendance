@@ -1,0 +1,2 @@
+import { DirectoryTable } from "./directory-table";
+export default function StudentsPage() { return <DirectoryTable title="Sinh viên" description="Danh sách được tạo từ file import và các lớp học phần đã đồng bộ." endpoint="/admin/directory/students" detailBase="/admin/students" columns={[{ key: "mssv", label: "MSSV" }, { key: "name", label: "Họ tên" }, { key: "className", label: "Lớp" }, { key: "courseYear", label: "Khóa" }, { key: "email", label: "Email" }, { key: "enrollmentCount", label: "Lớp HP" }]} />; }

@@ -46,4 +46,10 @@ public class GlobalExceptionHandler {
         if (msg.contains("FileUpload") || msg.contains("multipart")) return ResponseEntity.badRequest().body(ApiResponse.error(400, "Lỗi upload file, vui lòng thử lại"));
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.error(500, "Lỗi hệ thống: " + msg));
     }
+
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<ApiResponse<Void>> handleStatus(org.springframework.web.server.ResponseStatusException ex) {
+        if (ex.getStatusCode().value() == 429) return ResponseEntity.status(429).body(ApiResponse.error(429, "Quá nhiều yêu cầu, thử lại sau"));
+        return ResponseEntity.status(ex.getStatusCode()).body(ApiResponse.error(ex.getStatusCode().value(), ex.getReason()));
+    }
 }

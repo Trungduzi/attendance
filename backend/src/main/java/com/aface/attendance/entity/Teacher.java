@@ -13,6 +13,8 @@ public class Teacher {
     private UUID id;
     @Column(name = "user_id", unique = true)
     private UUID userId;
+    @Column(nullable = false, unique = true, length = 30)
+    private String code;
     @Column(nullable = false)
     private String name;
     @Column(unique = true)

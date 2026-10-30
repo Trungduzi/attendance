@@ -1,0 +1,2 @@
+import { DirectoryTable } from "./directory-table";
+export default function CourseClassesPage() { return <DirectoryTable title="Lớp học phần" description="Liên kết môn học, giảng viên và danh sách sinh viên đã đăng ký." endpoint="/admin/directory/classes" detailBase="/admin/course-classes" columns={[{ key: "code", label: "Mã lớp HP" }, { key: "courseCode", label: "Mã môn" }, { key: "courseName", label: "Tên môn" }, { key: "teacherName", label: "Giảng viên" }, { key: "studentCount", label: "Sinh viên" }]} />; }

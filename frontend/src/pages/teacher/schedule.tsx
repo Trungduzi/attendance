@@ -1,130 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
+import { CalendarDays, ChevronLeft, ChevronRight, MapPin, QrCode } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-
-interface Schedule {
-  id: string;
-  date: string;
-  startTiet: number;
-  endTiet: number;
-  courseCode: string;
-  courseName: string;
-  classCode: string;
-  teacherName: string;
-  roomName: string;
-}
+type Schedule = { id: string; date: string; startTiet: number; endTiet: number; courseCode: string; courseName: string; classCode: string; roomName: string };
+const vnMonths = ["tháng 1", "tháng 2", "tháng 3", "tháng 4", "tháng 5", "tháng 6", "tháng 7", "tháng 8", "tháng 9", "tháng 10", "tháng 11", "tháng 12"];
+const iso = (date: Date) => date.toISOString().slice(0, 10);
 
 export default function TeacherSchedulePage() {
-  const navigate = useNavigate();
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [date, setDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [loading, setLoading] = useState(false);
-  const [creating, setCreating] = useState<string | null>(null);
-
-  const load = async () => {
-    setLoading(true);
-    try {
-      const { data } = await axiosInstance.get<Schedule[]>(`/teacher/schedules${date ? `?date=${date}` : ""}`);
-      setSchedules(data);
-    } catch (e: unknown) {
-      toast.error((e as { message?: string })?.message || "Lỗi tải lịch");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCreateSession = async (scheduleId: string) => {
-    setCreating(scheduleId);
-    try {
-      const { data } = await axiosInstance.post<{ sessionId: string; qrToken: string }>("/teacher/sessions", {
-        scheduleId
-      });
-      // ApiResponse unwrap -> data.sessionId, data.qrToken (global toast đã hiện "Tạo phiên thành công")
-      navigate(`/teacher/session/${data.sessionId}`);
-    } catch (e: unknown) {
-      toast.error((e as { message?: string })?.message || "Tạo phiên thất bại");
-    } finally {
-      setCreating(null);
-    }
-  };
-
-  useEffect(() => {
-    load();
-  }, [date]);
-
-  return (
-    <div className="mx-auto max-w-5xl p-6">
-      <h1 className="mb-1 text-2xl font-semibold">Lịch dạy</h1>
-      <p className="mb-4 text-sm text-muted-foreground">
-        Lấy từ Enrollment + Schedule - Giáo viên không cần nhập thủ công
-      </p>
-      <div className="mb-4 flex gap-2">
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className="rounded border p-2 text-sm"
-        />
-        <button onClick={() => setDate("")} className="rounded border px-3 py-2 text-sm">
-          Tất cả
-        </button>
-        <button onClick={load} className="rounded bg-primary px-4 py-2 text-sm text-primary-foreground cursor-pointer">
-          Tải lại
-        </button>
-      </div>
-      {loading ? (
-        <p className="text-sm">Đang tải...</p>
-      ) : schedules.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Chưa có lịch</p>
-      ) : (
-        <div className="overflow-x-auto rounded border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted">
-              <tr>
-                <th className="p-2">Ngày</th>
-                <th className="p-2">Lớp HP</th>
-                <th className="p-2">Môn</th>
-                <th className="p-2">Tiết</th>
-                <th className="p-2">Phòng</th>
-                <th className="p-2">Hành động</th>
-              </tr>
-            </thead>
-            <tbody>
-              {schedules.map((s) => (
-                <tr key={s.id} className="border-t">
-                  <td className="p-2">{s.date}</td>
-                  <td className="p-2">{s.classCode}</td>
-                  <td className="p-2">
-                    {s.courseName} ({s.courseCode})
-                  </td>
-                  <td className="p-2">
-                    {s.startTiet}-{s.endTiet}
-                  </td>
-                  <td className="p-2">{s.roomName}</td>
-                  <td className="p-2">
-                    <Button
-                      size="sm"
-                      className="cursor-pointer"
-                      disabled={creating === s.id}
-                      onClick={() => handleCreateSession(s.id)}
-                    >
-                      {creating === s.id ? "Đang tạo..." : "Tạo QR"}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function Component() {
-  return <TeacherSchedulePage />;
+  const navigate = useNavigate(); const [items, setItems] = useState<Schedule[]>([]); const [loading, setLoading] = useState(true); const [creating, setCreating] = useState<string | null>(null); const [month, setMonth] = useState(() => new Date());
+  const today = iso(new Date());
+  useEffect(() => { axiosInstance.get("/teacher/schedules").then(({ data }) => setItems((data as { data?: Schedule[] }).data ?? data as Schedule[])).catch(() => toast.error("Không thể tải lịch giảng dạy")).finally(() => setLoading(false)); }, []);
+  const todayItems = items.filter((item) => item.date === today);
+  const createSession = async (scheduleId: string) => { setCreating(scheduleId); try { const { data } = await axiosInstance.post("/teacher/sessions", { scheduleId }); const payload = (data as { data?: { sessionId: string } }).data ?? data as { sessionId: string }; navigate(`/teacher/session/${payload.sessionId}`); } catch (error: unknown) { toast.error((error as { message?: string }).message || "Không thể mở phiên điểm danh"); } finally { setCreating(null); } };
+  const cells = useMemo(() => { const first = new Date(month.getFullYear(), month.getMonth(), 1); const start = new Date(first); start.setDate(first.getDate() - ((first.getDay() + 6) % 7)); return Array.from({ length: 42 }, (_, index) => { const date = new Date(start); date.setDate(start.getDate() + index); return date; }); }, [month]);
+  return <div className="space-y-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-sm font-bold uppercase tracking-[.14em] text-sky-700">Không gian giảng viên</p><h1 className="mt-1 font-serif text-3xl font-semibold">Lịch giảng dạy</h1><p className="mt-2 text-sm text-slate-600">Chỉ hiển thị các lớp học phần bạn được phân công.</p></div><div className="rounded-xl bg-slate-900 px-4 py-3 text-sm text-white"><span className="font-bold">{todayItems.length}</span> buổi học hôm nay</div></div>
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="mb-5 flex items-center gap-2"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-100 text-sky-800"><CalendarDays aria-hidden="true" className="h-5 w-5" /></span><div><h2 className="font-semibold">Lịch học hôm nay</h2><p className="text-sm text-slate-500">{new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" })}</p></div></div>{loading ? <p className="text-sm text-slate-500">Đang tải lịch...</p> : todayItems.length === 0 ? <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-600">Hôm nay bạn không có buổi dạy nào.</p> : <div className="grid gap-3 lg:grid-cols-2">{todayItems.map((item) => <article key={item.id} className="rounded-xl border border-slate-200 p-4"><div className="flex justify-between gap-3"><div><p className="text-sm font-bold text-sky-700">Tiết {item.startTiet}–{item.endTiet}</p><h3 className="mt-1 font-semibold">{item.courseName}</h3><p className="mt-1 text-sm text-slate-500">{item.classCode} · <MapPin aria-hidden="true" className="inline h-3.5 w-3.5" /> {item.roomName}</p></div><button onClick={() => void createSession(item.id)} disabled={creating === item.id} className="inline-flex min-h-11 shrink-0 items-center gap-2 self-center rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60"><QrCode aria-hidden="true" className="h-4 w-4" />{creating === item.id ? "Đang mở" : "Mở QR"}</button></div></article>)}</div>}</section>
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">Lịch theo tháng</h2><p className="text-sm text-slate-500">Bấm vào buổi học để xem và mở điểm danh.</p></div><div className="flex items-center gap-2"><button aria-label="Tháng trước" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="grid h-10 w-10 place-items-center rounded-lg border border-slate-200 hover:bg-slate-50"><ChevronLeft aria-hidden="true" className="h-4 w-4" /></button><p className="min-w-36 text-center font-semibold">{vnMonths[month.getMonth()]} {month.getFullYear()}</p><button aria-label="Tháng sau" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="grid h-10 w-10 place-items-center rounded-lg border border-slate-200 hover:bg-slate-50"><ChevronRight aria-hidden="true" className="h-4 w-4" /></button></div></div><div className="grid grid-cols-7 border-l border-t border-slate-200">{["T2","T3","T4","T5","T6","T7","CN"].map((day) => <div key={day} className="border-b border-r border-slate-200 bg-slate-50 p-2 text-center text-xs font-bold text-slate-600">{day}</div>)}{cells.map((date) => { const key = iso(date); const sameMonth = date.getMonth() === month.getMonth(); const events = items.filter((item) => item.date === key); return <div key={key} className={`min-h-28 border-b border-r border-slate-200 p-1.5 sm:min-h-32 ${sameMonth ? "bg-white" : "bg-slate-50"}`}><p className={`mb-1 text-right text-xs font-semibold ${key === today ? "text-sky-700" : "text-slate-500"}`}>{date.getDate()}</p>{events.slice(0, 2).map((event) => <button key={event.id} onClick={() => void createSession(event.id)} className="mb-1 w-full rounded-md bg-sky-100 p-1.5 text-left text-[11px] leading-4 text-sky-950 hover:bg-sky-200"><b>Tiết {event.startTiet}</b><br /><span className="line-clamp-1">{event.courseName}</span></button>)}{events.length > 2 && <p className="px-1 text-xs text-slate-500">+{events.length - 2} buổi</p>}</div>; })}</div></section></div>;
 }

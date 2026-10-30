@@ -30,7 +30,10 @@ public class ScheduleService {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String username = auth != null ? (auth.getPrincipal() instanceof com.aface.attendance.entity.User u ? u.getUsername() : auth.getName()) : null;
         // tìm teacher theo username hoặc name
-        var teacherOpt = teacherRepo.findAll().stream().filter(t -> username != null && (username.equalsIgnoreCase(t.getName()) || (t.getEmail()!=null && username.equalsIgnoreCase(t.getEmail())))).findFirst();
+        var teacherOpt = auth != null && auth.getPrincipal() instanceof com.aface.attendance.entity.User user
+                ? teacherRepo.findByUserId(user.getId())
+                : Optional.<com.aface.attendance.entity.Teacher>empty();
+        if (teacherOpt.isEmpty()) teacherOpt = teacherRepo.findAll().stream().filter(t -> username != null && (username.equalsIgnoreCase(t.getCode()) || username.equalsIgnoreCase(t.getName()) || (t.getEmail()!=null && username.equalsIgnoreCase(t.getEmail())))).findFirst();
         // fallback: nếu là teacher01 user, lấy teacher đầu
         if (teacherOpt.isEmpty() && username != null && username.startsWith("teacher")) {
             var all = teacherRepo.findAll();

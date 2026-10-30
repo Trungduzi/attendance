@@ -3,9 +3,10 @@ import { useCallback, useState } from "react";
 interface Props {
   onFile: (file: File) => void;
   accept?: string;
+  hint?: string;
 }
 
-export function ExcelDropzone({ onFile, accept = ".xlsx,.xls" }: Props) {
+export function ExcelDropzone({ onFile, accept = ".xlsx,.xls", hint = "Cột: MSSV | Họ tên | Lớp | Khóa | Email" }: Props) {
   const [dragOver, setDragOver] = useState(false);
 
   const handleFiles = useCallback(
@@ -35,7 +36,7 @@ export function ExcelDropzone({ onFile, accept = ".xlsx,.xls" }: Props) {
         Chọn file
         <input type="file" accept={accept} className="hidden" onChange={(e) => handleFiles(e.target.files)} />
       </label>
-      <p className="mt-2 text-xs text-muted-foreground">Hỗ trợ .xlsx, .xls - Cột: MSSV | Họ tên | Lớp | Khóa | Email</p>
+      <p className="mt-2 text-xs text-muted-foreground">Hỗ trợ .xlsx, .xls - {hint}</p>
     </div>
   );
 }

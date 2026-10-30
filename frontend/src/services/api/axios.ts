@@ -1,4 +1,5 @@
 import { createHttpClient } from "@/core/http/client";
+import type { InternalAxiosRequestConfig } from "axios";
 
 const axiosInstance = createHttpClient({
   baseURL: import.meta.env.VITE_BASE_BE || "http://localhost:8080/api",
@@ -22,21 +23,21 @@ function processQueue(error: unknown) {
 axiosInstance.interceptors.response.use(
   (res) => res,
   async (error) => {
-    const original = error.config as { _retry?: boolean };
+    const original = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
     const status = (error as { status?: number }).status ?? error.response?.status;
     const isAuthUrl = error.config?.url?.includes("/auth/");
-    if (status === 401 && !original._retry && !isAuthUrl) {
+    if (status === 401 && original && !original._retry && !isAuthUrl) {
       if (isRefreshing) {
         return new Promise<void>((resolve, reject) => {
           failedQueue.push({ resolve, reject });
-        }).then(() => axiosInstance(original));
+        }).then(() => axiosInstance.request(original));
       }
       original._retry = true;
       isRefreshing = true;
       try {
         await axiosInstance.post("/auth/refresh");
         processQueue(null);
-        return axiosInstance(original);
+        return axiosInstance.request(original);
       } catch (e) {
         processQueue(e);
         window.location.href = "/login";

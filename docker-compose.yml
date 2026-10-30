@@ -75,7 +75,7 @@ services:
     build:
       context: ./frontend
       args:
-        - VITE_BASE_BE=${VITE_BASE_BE:-http://localhost:8081/api}
+        - VITE_BASE_BE=/api
         - VITE_WSS_URL=${VITE_WSS_URL:-ws://localhost:8081/ws}
     container_name: attendance-frontend
     ports:
