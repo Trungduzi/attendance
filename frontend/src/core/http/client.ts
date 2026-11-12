@@ -39,7 +39,8 @@ export function createHttpClient(config: HttpClientConfig): AxiosInstance {
         const isHealth = url.includes("/health");
         const isRefresh = url.includes("/auth/refresh");
 
-        if (!response.config.silent && !isHealth && !isRefresh && apiRes.message) {
+        const isRead = ["get", "head", "options"].includes(response.config.method?.toLowerCase() ?? "get");
+        if (!response.config.silent && !isRead && !isHealth && !isRefresh && apiRes.message) {
           toast.success(apiRes.message);
         }
         (response as unknown as { apiMessage?: string }).apiMessage = apiRes.message;

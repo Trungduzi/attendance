@@ -28,6 +28,7 @@ public class ScheduleService {
     private final TeacherAccessService access;
     private final AttendanceSessionRepository sessionRepo;
     private final AttendanceRecordRepository recordRepo;
+    private final AttendancePolicyService policy;
 
     public List<Map<String, Object>> getTeacherSchedules(String dateStr) {
         Set<UUID> classIds = access.classIds();
@@ -94,8 +95,8 @@ public class ScheduleService {
                 .orElse(sessions.isEmpty() ? null : sessions.getFirst());
         m.put("sessionId", session == null ? null : session.getId());
         m.put("sessionStatus", session == null ? null : session.getStatus());
-        m.put("attendanceAllowed", session != null && "OPEN".equals(session.getStatus()) && AttendanceDate.isToday(s)
-                && session.getAutoCloseAt() != null && session.getAutoCloseAt().isAfter(java.time.Instant.now()));
+        m.put("attendanceAllowed", policy.attendanceAllowed(s, session));
+        m.put("canManualOpen", policy.canManualOpen(s));
         return m;
     }
 }

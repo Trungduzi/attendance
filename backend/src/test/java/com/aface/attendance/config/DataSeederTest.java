@@ -3,6 +3,7 @@ package com.aface.attendance.config;
 import com.aface.attendance.entity.Student;
 import com.aface.attendance.entity.User;
 import com.aface.attendance.repository.StudentRepository;
+import com.aface.attendance.repository.TeacherRepository;
 import com.aface.attendance.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,6 +32,9 @@ class DataSeederTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private TeacherRepository teacherRepository;
 
     @InjectMocks
     private DataSeeder dataSeeder;

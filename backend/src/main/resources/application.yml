@@ -33,9 +33,7 @@ app:
     secret: ${APP_QR_SECRET:FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210}
   face:
     threshold: ${APP_FACE_THRESHOLD:0.45}
-    # Liveness is disabled until a real anti-spoofing model is integrated.
-    # Enabling it now makes attendance fail closed; it never auto-passes.
-    liveness-enabled: ${APP_FACE_LIVENESS_ENABLED:false}
+    liveness-enabled: ${APP_FACE_LIVENESS_ENABLED:true}
 
 logging:
   level:

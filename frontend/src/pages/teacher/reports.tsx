@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 
-import { formatSchoolDate, schoolToday, teacherApi, useTeacherSession, useTeacherSessions } from "./teacher-data";
+import { formatSchoolDate, teacherApi, useTeacherSession, useTeacherSessions } from "./teacher-data";
 import { AttendanceStats, AttendanceTable, ErrorNotice, SessionHeading } from "./teacher-ui";
 
 function SessionReport({ id }: { id: string }) {
@@ -29,7 +29,7 @@ function SessionReport({ id }: { id: string }) {
   });
   if (detail.isPending)
     return (
-      <p role="status" className="rounded-2xl border bg-white p-8 text-center text-slate-600">
+      <p role="status" className="workspace-panel p-8 text-center text-slate-600">
         Đang tải kết quả điểm danh…
       </p>
     );
@@ -38,7 +38,7 @@ function SessionReport({ id }: { id: string }) {
       {detail.isError && <ErrorNotice error={detail.error} retry={() => void detail.refetch()} />}
       {session && (
         <>
-          <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5">
+          <section className="space-y-5 workspace-panel p-5">
             <SessionHeading session={session} />
             <div className="flex flex-wrap gap-2">
               <Button
@@ -58,14 +58,12 @@ function SessionReport({ id }: { id: string }) {
                 <RefreshCw aria-hidden="true" />
                 {detail.isFetching ? "Đang cập nhật…" : "Cập nhật"}
               </Button>
-              {(session.status === "OPEN" || session.date === schoolToday()) && (
                 <Button asChild variant="outline" className="min-h-11">
                   <Link to={`/teacher/session/${id}`}>
                     <QrCode aria-hidden="true" />
                     {session.status === "OPEN" ? "Tiếp tục điểm danh" : "Mở lại điểm danh"}
                   </Link>
                 </Button>
-              )}
             </div>
             <p className="text-sm text-slate-600">
               {session.status === "OPEN"
@@ -93,10 +91,10 @@ export default function TeacherReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div className="page-heading flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[.14em] text-sky-700">Không gian giảng viên</p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold">Kết quả điểm danh</h1>
+
+          <h1 className="mt-1 text-[28px] font-bold">Kết quả điểm danh</h1>
           <p className="mt-2 text-sm text-slate-600">Chọn lớp và buổi học để xem kết quả hoặc tải Excel.</p>
         </div>
         <Button asChild variant="outline" className="min-h-11">
@@ -108,7 +106,7 @@ export default function TeacherReportsPage() {
       </div>
       {sessions.isError && <ErrorNotice error={sessions.error} retry={() => void sessions.refetch()} />}
       <section
-        className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-[minmax(150px,1fr)_minmax(0,2fr)]"
+        className="grid gap-4 workspace-panel p-5 sm:grid-cols-[minmax(150px,1fr)_minmax(0,2fr)]"
         aria-label="Chọn buổi điểm danh"
       >
         <div className="space-y-2">

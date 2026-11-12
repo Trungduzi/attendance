@@ -1,0 +1,48 @@
+[
+  {
+    "settingsSubmittedAllFields": false,
+    "controlHeights": [
+      44,
+      44,
+      44,
+      44,
+      44
+    ]
+  },
+  {
+    "roomDialog": {
+      "fits": true,
+      "scrolls": false
+    }
+  },
+  {
+    "directoryDetailOverflow": false
+  },
+  {
+    "role": "admin",
+    "errors": []
+  },
+  {
+    "role": "teacher",
+    "monthChanged": true,
+    "todayRestored": true,
+    "oneSelectedDate": true
+  },
+  {
+    "role": "teacher",
+    "errors": []
+  },
+  {
+    "role": "student",
+    "monthChanged": true,
+    "todayRestored": true,
+    "oneSelectedDate": true
+  },
+  {
+    "studentAttendanceFormOverflow": false
+  },
+  {
+    "role": "student",
+    "errors": []
+  }
+]

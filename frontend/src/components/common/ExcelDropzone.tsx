@@ -1,42 +1,71 @@
-import { useCallback, useState } from "react";
+﻿import { useId, useRef, useState } from "react";
+
+import { FileSpreadsheet, Upload } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 
 interface Props {
   onFile: (file: File) => void;
   accept?: string;
   hint?: string;
+  disabled?: boolean;
 }
-
-export function ExcelDropzone({ onFile, accept = ".xlsx,.xls", hint = "Cột: MSSV | Họ tên | Lớp | Khóa | Email" }: Props) {
+export function ExcelDropzone({
+  onFile,
+  accept = ".xlsx,.xls",
+  hint = "Chọn tệp Excel đúng cấu trúc để kiểm tra dữ liệu trước khi lưu.",
+  disabled = false
+}: Props) {
+  const input = useRef<HTMLInputElement>(null);
+  const hintId = useId();
   const [dragOver, setDragOver] = useState(false);
-
-  const handleFiles = useCallback(
-    (files: FileList | null) => {
-      if (!files || files.length === 0) return;
-      onFile(files[0]);
-    },
-    [onFile]
-  );
-
+  const select = (files: FileList | null) => {
+    if (!disabled && files?.[0]) onFile(files[0]);
+  };
   return (
     <div
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragOver(true);
+      onDragOver={(event) => {
+        event.preventDefault();
+        if (!disabled) setDragOver(true);
       }}
       onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
+      onDrop={(event) => {
+        event.preventDefault();
         setDragOver(false);
-        handleFiles(e.dataTransfer.files);
+        select(event.dataTransfer.files);
       }}
-      className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 text-center ${dragOver ? "border-primary bg-primary/5" : "border-muted-foreground/25"}`}
+      className={`flex min-h-56 flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-7 text-center transition-colors ${dragOver ? "border-primary bg-brand-50" : "border-slate-300 bg-slate-50/60"} ${disabled ? "opacity-60" : ""}`}
     >
-      <p className="text-sm text-muted-foreground">Kéo thả file Excel hoặc</p>
-      <label className="mt-2 cursor-pointer rounded bg-primary px-4 py-2 text-sm text-primary-foreground">
-        Chọn file
-        <input type="file" accept={accept} className="hidden" onChange={(e) => handleFiles(e.target.files)} />
-      </label>
-      <p className="mt-2 text-xs text-muted-foreground">Hỗ trợ .xlsx, .xls - {hint}</p>
+      <span className="mb-4 grid h-14 w-14 place-items-center rounded-2xl border border-gold-400/25 bg-gold-100/70 text-gold-700">
+        <FileSpreadsheet aria-hidden="true" strokeWidth={1.6} className="h-5 w-5" />
+      </span>
+      <p className="text-sm font-medium text-slate-700">Kéo thả tệp Excel vào đây</p>
+      <p id={hintId} className="mt-1 max-w-lg text-xs leading-5 text-slate-500">
+        {hint}
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        className="mt-4"
+        disabled={disabled}
+        onClick={() => input.current?.click()}
+      >
+        <Upload aria-hidden="true" />
+        {disabled ? "Đang xử lý…" : "Chọn tệp Excel"}
+      </Button>
+      <input
+        ref={input}
+        aria-label="Chọn tệp Excel"
+        aria-describedby={hintId}
+        type="file"
+        accept={accept}
+        disabled={disabled}
+        className="hidden"
+        onChange={(event) => {
+          select(event.target.files);
+          event.target.value = "";
+        }}
+      />
     </div>
   );
 }

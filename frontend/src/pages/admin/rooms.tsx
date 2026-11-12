@@ -1,11 +1,20 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { ExcelDropzone } from "@/components/common/ExcelDropzone";
+import { FormSection, PageHeader } from "@/components/common/page-sections";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -36,8 +45,6 @@ interface RoomPreview {
 }
 
 export default function RoomsPage() {
-  const [rooms, setRooms] = useState<Room[]>([]);
-  const [loading, setLoading] = useState(false);
   const [edit, setEdit] = useState<Room | null>(null);
   const [form, setForm] = useState({ lat: "", lng: "", radiusM: "100", name: "" });
   const [saving, setSaving] = useState(false);
@@ -46,26 +53,26 @@ export default function RoomsPage() {
   const [importing, setImporting] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  const load = async () => {
-    setLoading(true);
-    try {
-      const { data } = await axiosInstance.get("/admin/rooms");
-      const list = (data as { data?: Room[] })?.data ?? (data as Room[]);
-      setRooms(Array.isArray(list) ? list : []);
-    } catch {
-      setRooms([]);
-    } finally {
-      setLoading(false);
+  const roomsQuery = useQuery({
+    queryKey: ["admin", "rooms"],
+    queryFn: async ({ signal }) => {
+      const { data } = await axiosInstance.get<Room[] | { data: Room[] }>("/admin/rooms", { signal });
+      const list = Array.isArray(data) ? data : data.data;
+      return Array.isArray(list) ? list : [];
     }
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
+  });
+  const rooms = roomsQuery.data ?? [];
+  const loading = roomsQuery.isPending;
+  const load = () => roomsQuery.refetch();
 
   const openEdit = (r: Room) => {
     setEdit(r);
-    setForm({ lat: r.lat?.toString() ?? "", lng: r.lng?.toString() ?? "", radiusM: r.radiusM.toString(), name: r.name });
+    setForm({
+      lat: r.lat?.toString() ?? "",
+      lng: r.lng?.toString() ?? "",
+      radiusM: r.radiusM.toString(),
+      name: r.name
+    });
   };
 
   const handleSave = async () => {
@@ -79,19 +86,20 @@ export default function RoomsPage() {
     if (!form.name.trim()) return toast.error("Tên phòng không được trống");
     setSaving(true);
     try {
-      const { data } = await axiosInstance.put(`/admin/rooms/${edit.id}`, {
+      await axiosInstance.put(`/admin/rooms/${edit.id}`, {
         name: form.name.trim(),
         lat,
         lng,
         radiusM
       });
-      const updated = (data as { data?: Room })?.data ?? (data as Room);
       toast.success("Cập nhật phòng thành công");
       setEdit(null);
-      if (updated && updated.id) setRooms((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
-      else load();
+      await load();
     } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message || (e as { message?: string })?.message || "Lưu thất bại";
+      const msg =
+        (e as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        (e as { message?: string })?.message ||
+        "Lưu thất bại";
       toast.error(msg);
     } finally {
       setSaving(false);
@@ -135,18 +143,17 @@ export default function RoomsPage() {
   };
 
   return (
-    <div className="p-6">
-      <h1 className="mb-1 text-2xl font-semibold">Phòng học & GPS</h1>
-      <p className="mb-4 text-sm text-muted-foreground">
-        Mỗi phòng có lat/lng + bán kính cho phép (10-1000m). Cấu hình GPS để bật geofencing điểm danh.
-      </p>
-
-      <div className="mb-6 rounded-lg border p-4">
-        <h2 className="mb-1 text-lg font-semibold">Import phòng & GPS</h2>
-        <p className="mb-3 text-sm text-muted-foreground">
-          File Excel: <b>Phong | Lat | Lng | Ban kinh (m)</b>. Để trống Lat/Lng nếu chưa cấu hình GPS (bỏ qua geofencing).
-        </p>
-        <ExcelDropzone onFile={handleImportFile} hint="Cột: Phong | Lat | Lng | Ban kinh (m)" />
+    <div className="space-y-6">
+      <PageHeader title="Phòng học & GPS" description="Quản lý phòng học và phạm vi vị trí cho phép điểm danh." />
+      <FormSection
+        title="Nhập danh sách phòng"
+        description="Cấu trúc Excel: Phong | Lat | Lng | Ban kinh (m). Có thể để trống tọa độ khi chưa cấu hình GPS."
+      >
+        <ExcelDropzone
+          disabled={importing || confirming}
+          onFile={handleImportFile}
+          hint="Cột: Phong | Lat | Lng | Ban kinh (m)"
+        />
         {importFile && (
           <p className="mt-3 text-sm">
             File: {importFile.name} {importing && "(đang xử lý...)"}
@@ -192,10 +199,18 @@ export default function RoomsPage() {
             </Button>
           </div>
         )}
-      </div>
+      </FormSection>
 
-      <div>
+      <div className="workspace-panel p-5 sm:p-6">
         <h2 className="mb-3 text-lg font-semibold">Danh sách phòng</h2>
+        {roomsQuery.isError && (
+          <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+            Không tải được phòng học.{" "}
+            <button className="font-semibold underline" onClick={() => void load()}>
+              Thử lại
+            </button>
+          </p>
+        )}
         {loading ? (
           <p className="text-sm">Đang tải...</p>
         ) : rooms.length === 0 ? (
@@ -238,29 +253,55 @@ export default function RoomsPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Cấu hình GPS - {edit?.name}</DialogTitle>
+            <DialogDescription>Thiết lập tọa độ và bán kính điểm danh của phòng học.</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <div className="grid gap-2">
-              <Label>Tên phòng</Label>
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="P301" />
+              <Label htmlFor="room-name">Tên phòng</Label>
+              <Input
+                id="room-name"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="P301"
+              />
             </div>
             <div className="grid gap-2">
-              <Label>Lat (-90..90)</Label>
-              <Input value={form.lat} onChange={(e) => setForm({ ...form, lat: e.target.value })} placeholder="21.028511" />
+              <Label htmlFor="room-lat">Lat (-90..90)</Label>
+              <Input
+                id="room-lat"
+                value={form.lat}
+                onChange={(e) => setForm({ ...form, lat: e.target.value })}
+                placeholder="21.028511"
+              />
             </div>
             <div className="grid gap-2">
-              <Label>Lng (-180..180)</Label>
-              <Input value={form.lng} onChange={(e) => setForm({ ...form, lng: e.target.value })} placeholder="105.804817" />
+              <Label htmlFor="room-lng">Lng (-180..180)</Label>
+              <Input
+                id="room-lng"
+                value={form.lng}
+                onChange={(e) => setForm({ ...form, lng: e.target.value })}
+                placeholder="105.804817"
+              />
             </div>
             <div className="grid gap-2">
-              <Label>Bán kính (m) 10-1000</Label>
-              <Input type="number" value={form.radiusM} onChange={(e) => setForm({ ...form, radiusM: e.target.value })} />
-              <p className="text-xs text-muted-foreground">Khuyến nghị 50-200m theo docx 10.3</p>
+              <Label htmlFor="room-radius">Bán kính (m) 10-1000</Label>
+              <Input
+                id="room-radius"
+                type="number"
+                value={form.radiusM}
+                onChange={(e) => setForm({ ...form, radiusM: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">Bán kính hợp lệ: 10–1.000 m.</p>
             </div>
-            <Button className="cursor-pointer" onClick={handleSave} disabled={saving}>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEdit(null)} disabled={saving}>
+              Hủy
+            </Button>
+            <Button onClick={handleSave} disabled={saving}>
               {saving ? "Đang lưu..." : "Lưu"}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

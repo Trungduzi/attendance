@@ -18,6 +18,7 @@ public class StudentRetryRequestService {
     private final ScheduleRepository schedules;
     private final CourseClassRepository classes;
     private final CourseRepository courses;
+    private final AttendancePolicyService policy;
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list() {
@@ -33,8 +34,7 @@ public class StudentRetryRequestService {
             var courseClass = classes.findById(session.getCourseClassId()).orElse(null);
             if (schedule == null || courseClass == null) continue;
             var course = courses.findById(courseClass.getCourseId()).orElse(null);
-            boolean open = "OPEN".equals(session.getStatus()) && AttendanceDate.isToday(schedule)
-                    && session.getAutoCloseAt() != null && session.getAutoCloseAt().isAfter(Instant.now());
+            boolean open = policy.attendanceAllowed(schedule, session);
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("sessionId", session.getId());
             item.put("scheduleId", schedule.getId());

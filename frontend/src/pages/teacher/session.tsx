@@ -17,7 +17,7 @@ import {
   DialogTitle
 } from "@/components/ui/dialog";
 
-import { schoolToday, secondsRemaining, teacherApi, useTeacherSession } from "./teacher-data";
+import { secondsRemaining, teacherApi, useTeacherSession } from "./teacher-data";
 import type { SessionDetail } from "./teacher-data";
 import { AttendanceStats, AttendanceTable, ErrorNotice, SessionHeading } from "./teacher-ui";
 
@@ -71,7 +71,7 @@ export default function TeacherSessionPage() {
   const reopen = useMutation({
     mutationFn: () => teacherApi.reopen(id!),
     onSuccess: () => {
-      toast.success("Đã mở lại điểm danh trong 30 phút.");
+      toast.success("Đã mở lại điểm danh theo cấu hình.");
       void queryClient.invalidateQueries({ queryKey: ["teacher"] });
     }
   });
@@ -109,7 +109,7 @@ export default function TeacherSessionPage() {
 
   return (
     <div className="space-y-6">
-      <Button asChild variant="ghost" className="min-h-11 px-0 hover:bg-transparent hover:text-sky-700">
+      <Button asChild variant="ghost" className="min-h-11 px-0 hover:bg-transparent hover:text-brand-700">
         <Link to="/teacher">
           <ArrowLeft aria-hidden="true" />
           Lịch giảng dạy
@@ -117,7 +117,7 @@ export default function TeacherSessionPage() {
       </Button>
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="font-serif text-3xl font-semibold">Điểm danh buổi học</h1>
+          <h1 className="text-[28px] font-bold">Điểm danh buổi học</h1>
           <p className="mt-2 text-sm text-slate-600">Cho sinh viên quét mã và theo dõi kết quả ngay bên dưới.</p>
         </div>
         <Button
@@ -131,19 +131,19 @@ export default function TeacherSessionPage() {
         </Button>
       </div>
       {detail.isPending && (
-        <p role="status" className="rounded-2xl border bg-white p-8 text-center text-slate-600">
+        <p role="status" className="workspace-panel p-8 text-center text-slate-600">
           Đang tải buổi điểm danh…
         </p>
       )}
       {detail.isError && <ErrorNotice error={detail.error} retry={() => void detail.refetch()} />}
       {session && (
         <>
-          <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <section className="workspace-panel p-5">
             <SessionHeading session={session} />
           </section>
           <AttendanceStats records={records} closed={Boolean(closed)} />
           <div className="grid items-start gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
-            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5">
+            <section className="min-w-0 workspace-panel p-5">
               {closed ? (
                 <div className="space-y-4 text-center">
                   <CheckCircle2 aria-hidden="true" className="mx-auto h-10 w-10 text-emerald-700" />
@@ -157,13 +157,14 @@ export default function TeacherSessionPage() {
                       Xem kết quả
                     </Link>
                   </Button>
-                  {session.date === schoolToday() && <Button variant="outline" className="min-h-11 w-full" disabled={reopen.isPending} onClick={() => reopen.mutate()}>{reopen.isPending ? "Đang mở lại…" : "Mở lại trong 30 phút"}</Button>}
+                  <Button variant="outline" className="min-h-11 w-full" disabled={reopen.isPending || !session.canReopen} onClick={() => reopen.mutate()}>{reopen.isPending ? "Đang mở lại…" : "Mở lại điểm danh"}</Button>
+                  {!session.canReopen && <p className="text-sm text-slate-600">Chưa được phép mở lại hoặc đã hết thời hạn, số lần theo cấu hình của quản trị viên.</p>}
                   {reopen.isError && <ErrorNotice error={reopen.error} />}
                 </div>
               ) : !session.attendanceAllowed ? (
                 <div className="space-y-4 text-center">
-                  <h2 className="font-bold">Đã hết thời gian điểm danh</h2>
-                  <p className="text-sm text-slate-600">Buổi học không còn nhận điểm danh. Hệ thống sẽ đóng phiên, hoặc bạn có thể kết thúc ngay.</p>
+                  <h2 className="font-bold">Hiện không thể điểm danh</h2>
+                  <p className="text-sm text-slate-600">Phiên đã hết thời gian hoặc không còn đáp ứng cấu hình của quản trị viên.</p>
                   <Button className="min-h-11 w-full" onClick={() => setConfirmClose(true)} disabled={finish.isPending || detail.isError}>Kết thúc và lưu kết quả</Button>
                 </div>
               ) : (

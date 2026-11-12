@@ -45,6 +45,7 @@ class TeacherStudentAttendanceServiceTest {
                 AttendanceRecord.builder().studentId(studentId).sessionId(pendingSession).status("ABSENT").manualOverride(false).build()));
         var result = service.detail(classId, studentId);
         assertEquals(2, result.get("absenceCount"));
+        assertEquals(3, result.get("totalLessons"));
         var absenceList = (List<?>) result.get("absences");
         assertEquals("Giảng viên xác minh", ((Map<?, ?>) absenceList.getFirst()).get("reason"));
         assertNull(((Map<?, ?>) absenceList.getLast()).get("reason"));

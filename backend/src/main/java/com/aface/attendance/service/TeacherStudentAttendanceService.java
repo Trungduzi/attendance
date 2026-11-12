@@ -59,7 +59,8 @@ public class TeacherStudentAttendanceService {
         var student = students.findById(studentId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sinh viên"));
         var courseClass = classes.findById(classId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lớp học phần"));
         var course = courses.findById(courseClass.getCourseId()).orElse(null);
-        var absences = classAbsences(classId, schedules.findByCourseClassId(classId)).stream()
+        var classLessons = schedules.findByCourseClassId(classId);
+        var absences = classAbsences(classId, classLessons).stream()
                 .filter(a -> studentId.equals(a.record().getStudentId()))
                 .sorted(Comparator.comparing((Absence a) -> a.schedule().getDate(), Comparator.nullsLast(Comparator.reverseOrder()))
                         .thenComparing(a -> a.schedule().getStartTiet(), Comparator.nullsLast(Comparator.naturalOrder())))
@@ -80,6 +81,7 @@ public class TeacherStudentAttendanceService {
         result.put("className", student.getClassName()); result.put("courseClassCode", courseClass.getCode());
         result.put("courseName", course == null ? null : course.getName());
         result.put("hasReferenceImage", images.existsById(studentId));
+        result.put("totalLessons", classLessons.size());
         result.put("absenceCount", absences.size()); result.put("absences", absences);
         return result;
     }

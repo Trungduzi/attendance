@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { ImportStatusLabel, ImportTypeLabel } from "@/enums/import.enum";
 import axiosInstance from "@/services/api/axios";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -28,29 +29,24 @@ interface History {
 }
 
 export default function ImportHistoryPage() {
-  const [histories, setHistories] = useState<History[]>([]);
+  const queryClient = useQueryClient();
   const [filter, setFilter] = useState<string>("");
-  const [loading, setLoading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [rolling, setRolling] = useState(false);
 
-  const load = async (type?: string) => {
-    setLoading(true);
-    try {
-      const url = type ? `/admin/imports?type=${type}` : "/admin/imports";
-      const { data } = await axiosInstance.get<History[]>(url);
-      setHistories(data);
-    } catch (e: unknown) {
-      toast.error((e as { message?: string })?.message || "Lỗi tải lịch sử");
-    } finally {
-      setLoading(false);
+  const historyQuery = useQuery({
+    queryKey: ["admin", "imports", filter],
+    queryFn: async ({ signal }) => {
+      const { data } = await axiosInstance.get<History[]>("/admin/imports", {
+        params: filter ? { type: filter } : undefined,
+        signal
+      });
+      return data;
     }
-  };
-
-  useEffect(() => {
-    load(filter || undefined);
-  }, [filter]);
+  });
+  const histories = historyQuery.data ?? [];
+  const loading = historyQuery.isPending;
 
   const openRollbackDialog = (id: string) => {
     setSelectedId(id);
@@ -64,7 +60,7 @@ export default function ImportHistoryPage() {
       const { data } = await axiosInstance.post(`/admin/imports/${selectedId}/rollback`);
       toast.success(`Rollback thành công: ${data.reverted} dòng đã khôi phục`);
       setDialogOpen(false);
-      load(filter || undefined);
+      await queryClient.invalidateQueries({ queryKey: ["admin", "imports"] });
     } catch (e: unknown) {
       toast.error((e as { message?: string })?.message || "Rollback thất bại");
     } finally {
@@ -73,12 +69,12 @@ export default function ImportHistoryPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl p-6">
+    <div className="min-w-0">
       <h1 className="mb-1 text-2xl font-semibold">Lịch sử import</h1>
       <p className="mb-4 text-sm text-muted-foreground">
-        Mỗi lần import được lưu DB, có thể rollback nếu lỗi. Server @Transactional đảm bảo không lỗi giữa chừng.
+        Xem kết quả từng lần nhập dữ liệu và hoàn tác khi cần điều chỉnh.
       </p>
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
         <Button
           variant={filter === "" ? "default" : "secondary"}
           size="sm"
@@ -104,6 +100,14 @@ export default function ImportHistoryPage() {
           {ImportTypeLabel.TIMETABLE}
         </Button>
       </div>
+      {historyQuery.isError && (
+        <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          Không tải được lịch sử.{" "}
+          <button className="font-semibold underline" onClick={() => void historyQuery.refetch()}>
+            Thử lại
+          </button>
+        </p>
+      )}
       {loading ? (
         <p className="text-sm">Đang tải...</p>
       ) : (

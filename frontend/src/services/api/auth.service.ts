@@ -8,7 +8,7 @@ export interface LoginPayload {
 
 export async function login(payload: LoginPayload) {
   // BE sẽ set accessToken + refreshToken vào HttpOnly cookie, browser tự lưu
-  const { data } = await axiosInstance.post("/auth/login", payload);
+  const { data } = await axiosInstance.post("/auth/login", payload, { silent: true });
   // React không cần biết token, chỉ lưu thông tin user để hiển thị UI (không lưu access_token nữa)
   useCurrentUserStore.getState().setCurrentUserState({
     user: {

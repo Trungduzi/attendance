@@ -28,6 +28,7 @@ public class AttendanceSessionService {
     private final TeacherAccessService access;
     private final ReportService reports;
     private final AttendanceEventPublisher events;
+    private final AttendancePolicyService policy;
 
     @Transactional
     public Map<String, Object> create(UUID scheduleId) {
@@ -39,12 +40,12 @@ public class AttendanceSessionService {
         if (!existing.isEmpty()) {
             var session = existing.stream().filter(s -> "OPEN".equals(s.getStatus())).findFirst().orElse(existing.getFirst());
             if ("OPEN".equals(session.getStatus())) {
-                AttendanceDate.requireToday(schedule);
-                requireActive(session);
+                policy.requireAttendance(schedule, session);
             }
             return summary(session, true);
         }
         AttendanceDate.requireToday(schedule);
+        policy.requireManualOpen(schedule);
         if (schedule.getEndTime() == null) throw new IllegalArgumentException("Chưa có giờ kết thúc ca học. Vui lòng liên hệ quản trị viên để đồng bộ khung giờ.");
         Instant deadline = schedule.getDate().atTime(schedule.getEndTime()).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant().plusSeconds(1800);
         if (!deadline.isAfter(Instant.now())) deadline = Instant.now().plusSeconds(1800);
@@ -60,9 +61,7 @@ public class AttendanceSessionService {
     public Map<String, Object> refreshQr(UUID sessionId) {
         var session = lockedSession(sessionId);
         if (!"OPEN".equals(session.getStatus())) throw new IllegalArgumentException("Phiên đã kết thúc, không thể tạo mã mới");
-        requireActive(session);
-        AttendanceDate.requireToday(scheduleRepo.findById(session.getScheduleId())
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lịch học")));
+        policy.requireAttendance(scheduleRepo.findById(session.getScheduleId()).orElseThrow(), session);
         issueQr(session);
         sessionRepo.save(session);
         return summary(session, true);
@@ -76,6 +75,17 @@ public class AttendanceSessionService {
     }
 
     @Transactional
+    public void autoOpen(UUID scheduleId) {
+        var schedule = scheduleRepo.findByIdForUpdate(scheduleId).orElse(null);
+        if (schedule == null || !policy.canAutoOpen(schedule, Instant.now()) || !sessionRepo.findByScheduleIdOrderByStartedAtDesc(scheduleId).isEmpty()) return;
+        var session = AttendanceSession.builder().id(UUID.randomUUID()).scheduleId(scheduleId)
+                .courseClassId(schedule.getCourseClassId()).status("OPEN").startedAt(Instant.now())
+                .autoCloseAt(AttendancePolicyService.end(schedule).plusSeconds(1800)).build();
+        issueQr(session);
+        sessionRepo.save(session);
+    }
+
+    @Transactional
     public void closeIfOverdue(UUID sessionId) {
         var session = sessionRepo.findByIdForUpdate(sessionId).orElse(null);
         if (session == null || !"OPEN".equals(session.getStatus())) return;
@@ -84,8 +94,7 @@ public class AttendanceSessionService {
             session.setAutoCloseAt(schedule.getDate().atTime(schedule.getEndTime()).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant().plusSeconds(1800));
             sessionRepo.save(session);
         }
-        if (schedule != null && ((!AttendanceDate.isToday(schedule) && schedule.getDate().isBefore(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))))
-                || (session.getAutoCloseAt() != null && !session.getAutoCloseAt().isAfter(Instant.now())))) closeLocked(session);
+        if (session.getAutoCloseAt() != null && !session.getAutoCloseAt().isAfter(Instant.now())) closeLocked(session);
     }
 
     private void closeLocked(AttendanceSession session) {
@@ -111,12 +120,14 @@ public class AttendanceSessionService {
     public Map<String, Object> reopen(UUID sessionId) {
         var session = lockedSession(sessionId);
         if (!"CLOSED".equals(session.getStatus())) throw new IllegalArgumentException("Phiên đang mở hoặc chưa được đóng xong");
-        var schedule = scheduleRepo.findById(session.getScheduleId()).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lịch học"));
-        AttendanceDate.requireToday(schedule);
-        if (schedule.getEndTime() == null) throw new IllegalArgumentException("Chưa có giờ kết thúc ca học. Vui lòng đồng bộ khung giờ trước.");
+        var schedule = scheduleRepo.findByIdForUpdate(session.getScheduleId()).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lịch học"));
+        var settings = policy.requireReopen(schedule, session);
         session.setStatus("OPEN");
         session.setClosedAt(null);
-        session.setAutoCloseAt(Instant.now().plusSeconds(1800));
+        var reopenedAt = Instant.now();
+        session.setReopenedAt(reopenedAt);
+        session.setAutoCloseAt(reopenedAt.plusSeconds(settings.getReopenDurationMinutes() * 60L));
+        session.setReopenCount(session.getReopenCount() + 1);
         issueQr(session);
         sessionRepo.save(session);
         return summary(session, true);
@@ -190,8 +201,9 @@ public class AttendanceSessionService {
         result.put("presentCount", present);
         result.put("remainingCount", students.size() - present);
         result.put("autoCloseAt", session.getAutoCloseAt());
-        boolean attendanceAllowed = "OPEN".equals(session.getStatus()) && AttendanceDate.isToday(schedule)
-                && session.getAutoCloseAt() != null && session.getAutoCloseAt().isAfter(Instant.now());
+        boolean attendanceAllowed = policy.attendanceAllowed(schedule, session);
+        result.put("reopenCount", session.getReopenCount());
+        result.put("canReopen", "CLOSED".equals(session.getStatus()) && policy.canReopen(schedule, session));
         result.put("attendanceAllowed", attendanceAllowed);
         if (includeQr) {
             result.put("qrToken", attendanceAllowed ? session.getQrTokenHash() : null);

@@ -15,7 +15,7 @@ export interface TeacherClassDetail {
 }
 export interface TeacherStudentDetail {
   id: string; name: string; mssv: string; className: string | null; courseClassCode: string;
-  courseName: string | null; hasReferenceImage: boolean; absenceCount: number;
+  courseName: string | null; hasReferenceImage: boolean; absenceCount: number; totalLessons: number;
   absences: { sessionId: string; date: string | null; startTiet: number | null; endTiet: number | null; sessionStatus: "OPEN" | "CLOSED"; manualOverride: boolean; reason: string | null; adjustedAt: string | null }[];
 }
 export const classLabels: Record<ClassState, string> = { ACTIVE: "Đang dạy", COMPLETED: "Đã dạy", UPCOMING: "Sắp dạy", NO_SCHEDULE: "Chưa có lịch" };

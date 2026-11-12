@@ -86,7 +86,7 @@ export function AttendanceStats({ records }: { records: AttendanceRow[]; closed:
         { label: "Vắng", value: records.filter((r) => r.status === "ABSENT").length, color: "text-rose-700" },
         { label: "Điểm danh lại", value: records.filter((r) => r.status === "RETRY").length, color: "text-amber-700" }
       ].map((item) => (
-        <div key={item.label} className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
+        <div key={item.label} className="workspace-panel p-3 sm:p-5">
           <p className="text-xs text-slate-600 sm:text-sm">{item.label}</p>
           <p className={`mt-1 text-3xl font-bold tabular-nums ${item.color}`}>{item.value}</p>
         </div>
@@ -115,7 +115,7 @@ export function AttendanceTable({ records, closed }: { records: AttendanceRow[];
   const face = (r: AttendanceRow) =>
     r.faceConfidence == null ? "Chưa xác thực" : `${(r.faceConfidence * 100).toFixed(1)}%`;
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <section className="overflow-hidden workspace-panel">
       <div className="space-y-4 p-4 sm:p-5">
         <div>
           <h2 className="font-bold">Danh sách sinh viên</h2>

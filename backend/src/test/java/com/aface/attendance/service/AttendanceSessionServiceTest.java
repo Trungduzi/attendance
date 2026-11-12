@@ -4,6 +4,7 @@ import com.aface.attendance.entity.*;
 import com.aface.attendance.repository.*;
 import com.aface.attendance.util.QrTokenUtil;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -33,6 +34,7 @@ class AttendanceSessionServiceTest {
     @Mock TeacherAccessService access;
     @Mock ReportService reports;
     @Mock AttendanceEventPublisher events;
+    @Mock AttendancePolicyService policy;
     @InjectMocks AttendanceSessionService service;
 
     final UUID classId = UUID.randomUUID();
@@ -43,6 +45,20 @@ class AttendanceSessionServiceTest {
             .date(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))).endTime(java.time.LocalTime.MAX).startTiet(1).endTiet(3).build();
     final AttendanceSession session = AttendanceSession.builder().id(sessionId).scheduleId(scheduleId)
             .courseClassId(classId).status("OPEN").startedAt(Instant.now()).autoCloseAt(Instant.now().plusSeconds(1800)).qrTokenHash("old").build();
+
+    @BeforeEach void configurePolicy() {
+        lenient().when(policy.attendanceAllowed(any(), any())).thenAnswer(call -> {
+            Schedule s = call.getArgument(0); AttendanceSession a = call.getArgument(1);
+            return AttendanceDate.isToday(s) && "OPEN".equals(a.getStatus()) && a.getAutoCloseAt() != null && a.getAutoCloseAt().isAfter(Instant.now());
+        });
+        lenient().doAnswer(call -> {
+            Schedule s = call.getArgument(0); AttendanceSession a = call.getArgument(1);
+            if (!AttendanceDate.isToday(s) || a.getAutoCloseAt() == null || !a.getAutoCloseAt().isAfter(Instant.now())) throw new IllegalArgumentException();
+            return null;
+        }).when(policy).requireAttendance(any(), any());
+        var settings = new AttendanceSettings(); settings.setReopenDurationMinutes(30);
+        lenient().when(policy.requireReopen(any(), any())).thenReturn(settings);
+    }
 
     void stubSummary() {
         when(scheduleRepo.findById(scheduleId)).thenReturn(Optional.of(schedule));
@@ -163,6 +179,7 @@ class AttendanceSessionServiceTest {
     @Test void reopeningClosedSessionGrantsThirtyMinutesWithoutDeletingAttendance() {
         session.setStatus("CLOSED");
         when(sessionRepo.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        when(scheduleRepo.findByIdForUpdate(scheduleId)).thenReturn(Optional.of(schedule));
         when(qrTokenUtil.generate(sessionId)).thenReturn("new-qr");
         stubSummary();
         Instant before = Instant.now();
@@ -172,6 +189,17 @@ class AttendanceSessionServiceTest {
         assertTrue(session.getAutoCloseAt().isBefore(Instant.now().plusSeconds(1801)));
         verify(recordRepo, never()).deleteAll();
         assertEquals("new-qr", result.get("qrToken"));
+        assertEquals(1, session.getReopenCount());
+        assertNotNull(session.getReopenedAt());
+    }
+
+    @Test void automaticallyOpeningNeverReopensAnExistingClosedSession() {
+        when(scheduleRepo.findByIdForUpdate(scheduleId)).thenReturn(Optional.of(schedule));
+        when(policy.canAutoOpen(eq(schedule), any())).thenReturn(true);
+        session.setStatus("CLOSED");
+        when(sessionRepo.findByScheduleIdOrderByStartedAtDesc(scheduleId)).thenReturn(List.of(session));
+        service.autoOpen(scheduleId);
+        verify(sessionRepo, never()).save(any());
     }
 
     @Test void overdueSessionIsClosedAndCannotBeRefreshed() {

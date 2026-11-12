@@ -1,0 +1,217 @@
+[
+  {
+    "name": "admin expanded width",
+    "pass": true
+  },
+  {
+    "name": "admin collapsed width",
+    "pass": true
+  },
+  {
+    "name": "admin content grows",
+    "pass": true
+  },
+  {
+    "name": "admin toggle aria and focus",
+    "pass": true
+  },
+  {
+    "name": "admin icon labels",
+    "pass": true
+  },
+  {
+    "name": "admin reload preserves collapsed",
+    "pass": true
+  },
+  {
+    "name": "admin links work while collapsed",
+    "pass": true
+  },
+  {
+    "name": "admin collapsed submenu has all routes",
+    "pass": true
+  },
+  {
+    "name": "admin submenu escape and focus",
+    "pass": true
+  },
+  {
+    "name": "admin submenu navigation and active parent",
+    "pass": true
+  },
+  {
+    "name": "admin expanded active group opens",
+    "pass": true
+  },
+  {
+    "name": "resize closes submenu",
+    "pass": true
+  },
+  {
+    "name": "admin mobile remains expanded",
+    "pass": true
+  },
+  {
+    "name": "admin mobile drawer width",
+    "pass": true
+  },
+  {
+    "name": "admin mobile no overflow",
+    "pass": true
+  },
+  {
+    "name": "admin mobile escape",
+    "pass": true
+  },
+  {
+    "name": "admin desktop preference survives mobile",
+    "pass": true
+  },
+  {
+    "name": "admin expand works",
+    "pass": true
+  },
+  {
+    "name": "admin reload preserves expanded",
+    "pass": true
+  },
+  {
+    "name": "admin 1024 no overflow",
+    "pass": true
+  },
+  {
+    "name": "admin runtime errors",
+    "pass": true,
+    "detail": []
+  },
+  {
+    "name": "teacher expanded width",
+    "pass": true
+  },
+  {
+    "name": "teacher collapsed width",
+    "pass": true
+  },
+  {
+    "name": "teacher content grows",
+    "pass": true
+  },
+  {
+    "name": "teacher toggle aria and focus",
+    "pass": true
+  },
+  {
+    "name": "teacher icon labels",
+    "pass": true
+  },
+  {
+    "name": "teacher reload preserves collapsed",
+    "pass": true
+  },
+  {
+    "name": "teacher links work while collapsed",
+    "pass": true
+  },
+  {
+    "name": "teacher mobile remains expanded",
+    "pass": true
+  },
+  {
+    "name": "teacher mobile drawer width",
+    "pass": true
+  },
+  {
+    "name": "teacher mobile no overflow",
+    "pass": true
+  },
+  {
+    "name": "teacher mobile escape",
+    "pass": true
+  },
+  {
+    "name": "teacher desktop preference survives mobile",
+    "pass": true
+  },
+  {
+    "name": "teacher expand works",
+    "pass": true
+  },
+  {
+    "name": "teacher reload preserves expanded",
+    "pass": true
+  },
+  {
+    "name": "teacher 1024 no overflow",
+    "pass": true
+  },
+  {
+    "name": "teacher runtime errors",
+    "pass": true,
+    "detail": []
+  },
+  {
+    "name": "student expanded width",
+    "pass": true
+  },
+  {
+    "name": "student collapsed width",
+    "pass": true
+  },
+  {
+    "name": "student content grows",
+    "pass": true
+  },
+  {
+    "name": "student toggle aria and focus",
+    "pass": true
+  },
+  {
+    "name": "student icon labels",
+    "pass": true
+  },
+  {
+    "name": "student reload preserves collapsed",
+    "pass": true
+  },
+  {
+    "name": "student links work while collapsed",
+    "pass": true
+  },
+  {
+    "name": "student mobile remains expanded",
+    "pass": true
+  },
+  {
+    "name": "student mobile drawer width",
+    "pass": true
+  },
+  {
+    "name": "student mobile no overflow",
+    "pass": true
+  },
+  {
+    "name": "student mobile escape",
+    "pass": true
+  },
+  {
+    "name": "student desktop preference survives mobile",
+    "pass": true
+  },
+  {
+    "name": "student expand works",
+    "pass": true
+  },
+  {
+    "name": "student reload preserves expanded",
+    "pass": true
+  },
+  {
+    "name": "student 1024 no overflow",
+    "pass": true
+  },
+  {
+    "name": "student runtime errors",
+    "pass": true,
+    "detail": []
+  }
+]

@@ -4,6 +4,8 @@ import axiosInstance from "@/services/api/axios";
 import { toast } from "sonner";
 
 import { ExcelDropzone } from "@/components/common/ExcelDropzone";
+import { FormSection, PageHeader } from "@/components/common/page-sections";
+import { Button } from "@/components/ui/button";
 
 interface RowPreview {
   rowNum: number;
@@ -31,6 +33,7 @@ export default function ImportStudentsPage() {
 
   const handleFile = async (f: File) => {
     setFile(f);
+    setPreview(null);
     setLoading(true);
     try {
       const form = new FormData();
@@ -80,14 +83,14 @@ export default function ImportStudentsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl p-6">
-      <h1 className="mb-2 text-2xl font-semibold">Import danh sách sinh viên</h1>
-      <p className="mb-4 text-sm text-muted-foreground">
-        Template: MSSV | Họ tên | Lớp | Khóa | Email - MSSV là username, mật khẩu mặc định 123456
-      </p>
-
-      <ExcelDropzone onFile={handleFile} />
-
+    <div className="min-w-0">
+      <PageHeader
+        title="Nhập danh sách sinh viên"
+        description="Tải danh sách, kiểm tra kết quả và xác nhận trước khi lưu."
+      />
+      <FormSection title="Tải tệp dữ liệu" description="MSSV | Họ tên | Lớp | Khóa | Email">
+        <ExcelDropzone onFile={handleFile} hint="MSSV | Họ tên | Lớp | Khóa | Email" disabled={loading || confirming} />
+      </FormSection>
       {file && (
         <p className="mt-3 text-sm">
           File: {file.name} {loading && "(đang đọc...)"}
@@ -95,7 +98,7 @@ export default function ImportStudentsPage() {
       )}
 
       {preview && (
-        <div className="mt-6">
+        <div className="mt-6 workspace-panel p-5 sm:p-6">
           <div className="mb-3 flex gap-4 text-sm">
             <span>Tổng: {preview.totalRows}</span>
             <span className="text-green-600">Hợp lệ: {preview.validRows}</span>
@@ -131,13 +134,9 @@ export default function ImportStudentsPage() {
             </table>
           </div>
 
-          <button
-            onClick={handleConfirm}
-            disabled={confirming || preview.validRows === 0}
-            className="mt-4 rounded bg-primary px-6 py-2 text-sm text-primary-foreground disabled:opacity-50"
-          >
+          <Button onClick={handleConfirm} disabled={confirming || loading || preview.validRows === 0} className="mt-5 ml-auto flex">
             {confirming ? "Đang import..." : `Xác nhận import ${preview.validRows} dòng`}
-          </button>
+          </Button>
         </div>
       )}
     </div>
