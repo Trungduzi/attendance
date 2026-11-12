@@ -4,6 +4,7 @@ import axiosInstance from "@/services/api/axios";
 import { ArrowLeft, KeyRound, Lock, Save, Trash2, Unlock } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
+import { StudentFaceReference } from "./student-face-reference";
 
 type Kind = "students" | "teachers" | "classes";
 type RecordData = Record<string, string | number | boolean | undefined>;
@@ -176,6 +177,7 @@ export default function DirectoryDetailPage() {
           {saving ? "Đang lưu…" : "Lưu thay đổi"}
         </button>
       </section>
+      {kind === "students" && id && <StudentFaceReference key={id} studentId={id} mssv={String(data.mssv ?? "")} name={String(data.name ?? "sinh viên")} />}
       {kind !== "classes" && (
         <section className="mt-6 rounded-2xl border border-rose-200 bg-white p-5 shadow-sm sm:p-7">
           <h2 className="text-lg font-semibold text-slate-950">Quản lý tài khoản</h2>

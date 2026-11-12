@@ -29,10 +29,21 @@ public class AttendanceRecord {
     private String deviceInfo;
     @Column(name = "created_at")
     private Instant createdAt;
+    @Column(name = "manual_override", nullable = false)
+    private Boolean manualOverride;
+    @Column(name = "manual_reason", columnDefinition = "TEXT")
+    private String manualReason;
+    @Column(name = "manual_updated_at")
+    private Instant manualUpdatedAt;
+    @Column(name = "manual_updated_by")
+    private UUID manualUpdatedBy;
+    @Column(name = "checked_in_at")
+    private Instant checkedInAt;
     @PrePersist
     void prePersist() {
         if (id == null) id = UUID.randomUUID();
         if (status == null) status = "PRESENT";
         if (createdAt == null) createdAt = Instant.now();
+        if (manualOverride == null) manualOverride = false;
     }
 }

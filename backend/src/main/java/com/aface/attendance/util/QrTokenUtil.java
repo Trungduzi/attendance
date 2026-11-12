@@ -27,6 +27,7 @@ public class QrTokenUtil {
         Instant now = Instant.now();
         Instant exp = now.plusSeconds(expirationSeconds);
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(sessionId.toString())
                 .claim("type", "qr")
                 .issuedAt(Date.from(now))

@@ -17,7 +17,7 @@ public class AttendanceSession {
     private UUID courseClassId;
     @Column(nullable = false, length = 20)
     private String status;
-    @Column(name = "qr_token_hash")
+    @Column(name = "qr_token_hash", columnDefinition = "TEXT")
     private String qrTokenHash;
     @Column(name = "qr_expires_at")
     private Instant qrExpiresAt;
@@ -25,6 +25,8 @@ public class AttendanceSession {
     private Instant startedAt;
     @Column(name = "closed_at")
     private Instant closedAt;
+    @Column(name = "auto_close_at")
+    private Instant autoCloseAt;
     @Column(name = "created_by")
     private UUID createdBy;
     @Column(name = "created_at")

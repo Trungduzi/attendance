@@ -3,6 +3,10 @@ package com.aface.attendance.controller;
 import com.aface.attendance.config.RateLimitConfig;
 import com.aface.attendance.dto.response.ApiResponse;
 import com.aface.attendance.service.ReportService;
+import com.aface.attendance.service.TeacherAccessService;
+import com.aface.attendance.repository.AttendanceSessionRepository;
+import com.aface.attendance.repository.AttendanceRecordRepository;
+import com.aface.attendance.repository.AttendanceImageRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -22,6 +26,23 @@ public class ReportController {
 
     private final ReportService reportService;
     private final RateLimitConfig rateLimit;
+    private final TeacherAccessService access;
+    private final AttendanceSessionRepository sessions;
+    private final AttendanceRecordRepository records;
+    private final AttendanceImageRepository images;
+
+    @GetMapping("/api/teacher/sessions/{sessionId}/records/{recordId}/image")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ResponseEntity<byte[]> attendanceImage(@PathVariable UUID sessionId, @PathVariable UUID recordId) {
+        var session = sessions.findById(sessionId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên điểm danh"));
+        access.requireClass(session.getCourseClassId());
+        var record = records.findById(recordId).orElse(null);
+        if (record == null || !sessionId.equals(record.getSessionId())) return ResponseEntity.notFound().build();
+        return images.findById(recordId).map(image -> ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .contentType(MediaType.IMAGE_JPEG).body(image.getImageData()))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
 
     // Teacher: records for session
     @GetMapping("/api/teacher/sessions/{id}/records")

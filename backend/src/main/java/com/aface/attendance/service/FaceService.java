@@ -1,8 +1,10 @@
 package com.aface.attendance.service;
 
 import com.aface.attendance.entity.FaceProfile;
+import com.aface.attendance.entity.FaceReferenceImage;
 import com.aface.attendance.entity.User;
 import com.aface.attendance.repository.FaceProfileRepository;
+import com.aface.attendance.repository.FaceReferenceImageRepository;
 import com.aface.attendance.repository.StudentRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,7 @@ import java.util.zip.ZipInputStream;
 public class FaceService {
 
     private final FaceProfileRepository faceRepo;
+    private final FaceReferenceImageRepository imageRepo;
     private final StudentRepository studentRepo;
     private final ObjectMapper objectMapper;
 
@@ -178,6 +181,7 @@ public class FaceService {
     private Map<String, Object> enrollForMssvBytes(String mssv, byte[] bytes, String filename) {
         var student = studentRepo.findByMssv(mssv)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy MSSV"));
+        byte[] reference = normalizeReferenceImage(bytes);
         Map<String, Object> aiRes = callAiEnrollBytes(bytes, filename);
         @SuppressWarnings("unchecked")
         List<Double> embedding = (List<Double>) aiRes.get("embedding");
@@ -190,6 +194,7 @@ public class FaceService {
             fp.setEmbedding(embeddingJson);
             fp.setIsVerified(true);
             faceRepo.save(fp);
+            saveReferenceImage(student.getId(), reference);
             return Map.of("studentId", student.getId().toString(), "verified", true);
         } catch (Exception error) {
             throw new IllegalArgumentException("Không thể lưu hồ sơ khuôn mặt");
@@ -202,6 +207,9 @@ public class FaceService {
     }
 
     private Map<String, Object> enrollForStudent(UUID studentId, MultipartFile file) {
+        byte[] reference;
+        try { reference = normalizeReferenceImage(file.getBytes()); }
+        catch (java.io.IOException e) { throw new IllegalArgumentException("Không đọc được ảnh khuôn mặt", e); }
         // Gọi AI /enroll
         Map<String, Object> aiRes = callAiEnroll(file);
         @SuppressWarnings("unchecked")
@@ -218,8 +226,35 @@ public class FaceService {
         fp.setEmbedding(embeddingJson);
         fp.setIsVerified(true);
         faceRepo.save(fp);
+        saveReferenceImage(studentId, reference);
 
         return Map.of("studentId", studentId.toString(), "verified", true, "embeddingSize", embedding.size());
+    }
+
+    private byte[] normalizeReferenceImage(byte[] bytes) {
+        if (bytes == null || bytes.length == 0 || bytes.length > 10 * 1024 * 1024)
+            throw new IllegalArgumentException("Ảnh trống hoặc vượt 10 MB");
+        try (var input = new java.io.ByteArrayInputStream(bytes); var output = new java.io.ByteArrayOutputStream()) {
+            var image = javax.imageio.ImageIO.read(input);
+            if (image == null) throw new IllegalArgumentException("Ảnh không hợp lệ, vui lòng chọn ảnh JPG hoặc PNG");
+            int width = image.getWidth(), height = image.getHeight();
+            if (width < 1 || height < 1 || (long) width * height > 40_000_000L)
+                throw new IllegalArgumentException("Kích thước ảnh không hợp lệ");
+            var rgb = new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            var graphics = rgb.createGraphics();
+            try { graphics.setColor(java.awt.Color.WHITE); graphics.fillRect(0, 0, width, height); graphics.drawImage(image, 0, 0, null); }
+            finally { graphics.dispose(); }
+            if (!javax.imageio.ImageIO.write(rgb, "jpg", output)) throw new IllegalArgumentException("Không thể lưu ảnh khuôn mặt");
+            return output.toByteArray();
+        } catch (java.io.IOException e) { throw new IllegalArgumentException("Không đọc được ảnh khuôn mặt", e); }
+    }
+
+    byte[] normalizeAttendanceImage(String base64) {
+        return normalizeReferenceImage(decodeBase64(base64));
+    }
+
+    private void saveReferenceImage(UUID studentId, byte[] image) {
+        imageRepo.save(FaceReferenceImage.builder().studentId(studentId).imageData(image).updatedAt(java.time.Instant.now()).build());
     }
 
     public Map<String, Object> verify(MultipartFile file) {

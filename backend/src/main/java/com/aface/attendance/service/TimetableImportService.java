@@ -32,6 +32,7 @@ public class TimetableImportService {
     private final ImportHistoryRepository historyRepo;
     private final ImportHistoryDetailRepository detailRepo;
     private final ObjectMapper objectMapper;
+    private final LessonTimeSlotService lessonTimeSlots;
 
     public TimetableImportPreviewResponse preview(MultipartFile file) {
         try (InputStream is = file.getInputStream(); Workbook wb = new XSSFWorkbook(is)) {
@@ -151,6 +152,7 @@ public class TimetableImportService {
                 boolean exists = scheduleRepo.existsByCourseClassIdAndRoomIdAndDateAndStartTietAndEndTiet(cc.getId(), room.getId(), date, tietBD, tietKT);
                 if (!exists) {
                     Schedule sch = Schedule.builder().id(UUID.randomUUID()).courseClassId(cc.getId()).roomId(room.getId()).date(date).startTiet(tietBD).endTiet(tietKT).build();
+                    lessonTimeSlots.find(tietBD, tietKT).ifPresent(slot -> { sch.setStartTime(slot.getStartTime()); sch.setEndTime(slot.getEndTime()); });
                     scheduleRepo.save(sch);
                     createdIds.add("schedule:" + sch.getId());
                     createdSchedules++;

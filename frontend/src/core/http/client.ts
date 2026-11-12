@@ -39,7 +39,7 @@ export function createHttpClient(config: HttpClientConfig): AxiosInstance {
         const isHealth = url.includes("/health");
         const isRefresh = url.includes("/auth/refresh");
 
-        if (!isHealth && !isRefresh && apiRes.message) {
+        if (!response.config.silent && !isHealth && !isRefresh && apiRes.message) {
           toast.success(apiRes.message);
         }
         (response as unknown as { apiMessage?: string }).apiMessage = apiRes.message;
@@ -52,9 +52,9 @@ export function createHttpClient(config: HttpClientConfig): AxiosInstance {
       const url = error.config?.url || "";
       const isRefresh = url.includes("/auth/refresh");
       if (isApiResponse(responseData) && responseData.message) {
-        if (!isRefresh) toast.error(responseData.message);
+        if (!isRefresh && !error.config?.silent) toast.error(responseData.message);
         error.response.data = responseData;
-      } else if (error.response?.data?.message && !isRefresh) {
+      } else if (error.response?.data?.message && !isRefresh && !error.config?.silent) {
         toast.error(error.response.data.message);
       }
       const appError = parseAppError(error);

@@ -1,22 +1,258 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
-import axiosInstance from "@/services/api/axios";
-import { CalendarDays, ChevronLeft, ChevronRight, MapPin, QrCode } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, MapPin, QrCode } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 
-type Schedule = { id: string; date: string; startTiet: number; endTiet: number; courseCode: string; courseName: string; classCode: string; roomName: string };
-const vnMonths = ["tháng 1", "tháng 2", "tháng 3", "tháng 4", "tháng 5", "tháng 6", "tháng 7", "tháng 8", "tháng 9", "tháng 10", "tháng 11", "tháng 12"];
-const iso = (date: Date) => date.toISOString().slice(0, 10);
+import { Button } from "@/components/ui/button";
+
+import { calendarDateKey, formatSchoolDate, schoolToday, teacherApi, useTeacherSchedules } from "./teacher-data";
+import type { TeacherSchedule } from "./teacher-data";
+import { ErrorNotice, SessionBadge } from "./teacher-ui";
 
 export default function TeacherSchedulePage() {
-  const navigate = useNavigate(); const [items, setItems] = useState<Schedule[]>([]); const [loading, setLoading] = useState(true); const [creating, setCreating] = useState<string | null>(null); const [month, setMonth] = useState(() => new Date());
-  const today = iso(new Date());
-  useEffect(() => { axiosInstance.get("/teacher/schedules").then(({ data }) => setItems((data as { data?: Schedule[] }).data ?? data as Schedule[])).catch(() => toast.error("Không thể tải lịch giảng dạy")).finally(() => setLoading(false)); }, []);
-  const todayItems = items.filter((item) => item.date === today);
-  const createSession = async (scheduleId: string) => { setCreating(scheduleId); try { const { data } = await axiosInstance.post("/teacher/sessions", { scheduleId }); const payload = (data as { data?: { sessionId: string } }).data ?? data as { sessionId: string }; navigate(`/teacher/session/${payload.sessionId}`); } catch (error: unknown) { toast.error((error as { message?: string }).message || "Không thể mở phiên điểm danh"); } finally { setCreating(null); } };
-  const cells = useMemo(() => { const first = new Date(month.getFullYear(), month.getMonth(), 1); const start = new Date(first); start.setDate(first.getDate() - ((first.getDay() + 6) % 7)); return Array.from({ length: 42 }, (_, index) => { const date = new Date(start); date.setDate(start.getDate() + index); return date; }); }, [month]);
-  return <div className="space-y-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-sm font-bold uppercase tracking-[.14em] text-sky-700">Không gian giảng viên</p><h1 className="mt-1 font-serif text-3xl font-semibold">Lịch giảng dạy</h1><p className="mt-2 text-sm text-slate-600">Chỉ hiển thị các lớp học phần bạn được phân công.</p></div><div className="rounded-xl bg-slate-900 px-4 py-3 text-sm text-white"><span className="font-bold">{todayItems.length}</span> buổi học hôm nay</div></div>
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="mb-5 flex items-center gap-2"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-100 text-sky-800"><CalendarDays aria-hidden="true" className="h-5 w-5" /></span><div><h2 className="font-semibold">Lịch học hôm nay</h2><p className="text-sm text-slate-500">{new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" })}</p></div></div>{loading ? <p className="text-sm text-slate-500">Đang tải lịch...</p> : todayItems.length === 0 ? <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-600">Hôm nay bạn không có buổi dạy nào.</p> : <div className="grid gap-3 lg:grid-cols-2">{todayItems.map((item) => <article key={item.id} className="rounded-xl border border-slate-200 p-4"><div className="flex justify-between gap-3"><div><p className="text-sm font-bold text-sky-700">Tiết {item.startTiet}–{item.endTiet}</p><h3 className="mt-1 font-semibold">{item.courseName}</h3><p className="mt-1 text-sm text-slate-500">{item.classCode} · <MapPin aria-hidden="true" className="inline h-3.5 w-3.5" /> {item.roomName}</p></div><button onClick={() => void createSession(item.id)} disabled={creating === item.id} className="inline-flex min-h-11 shrink-0 items-center gap-2 self-center rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60"><QrCode aria-hidden="true" className="h-4 w-4" />{creating === item.id ? "Đang mở" : "Mở QR"}</button></div></article>)}</div>}</section>
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">Lịch theo tháng</h2><p className="text-sm text-slate-500">Bấm vào buổi học để xem và mở điểm danh.</p></div><div className="flex items-center gap-2"><button aria-label="Tháng trước" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="grid h-10 w-10 place-items-center rounded-lg border border-slate-200 hover:bg-slate-50"><ChevronLeft aria-hidden="true" className="h-4 w-4" /></button><p className="min-w-36 text-center font-semibold">{vnMonths[month.getMonth()]} {month.getFullYear()}</p><button aria-label="Tháng sau" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="grid h-10 w-10 place-items-center rounded-lg border border-slate-200 hover:bg-slate-50"><ChevronRight aria-hidden="true" className="h-4 w-4" /></button></div></div><div className="grid grid-cols-7 border-l border-t border-slate-200">{["T2","T3","T4","T5","T6","T7","CN"].map((day) => <div key={day} className="border-b border-r border-slate-200 bg-slate-50 p-2 text-center text-xs font-bold text-slate-600">{day}</div>)}{cells.map((date) => { const key = iso(date); const sameMonth = date.getMonth() === month.getMonth(); const events = items.filter((item) => item.date === key); return <div key={key} className={`min-h-28 border-b border-r border-slate-200 p-1.5 sm:min-h-32 ${sameMonth ? "bg-white" : "bg-slate-50"}`}><p className={`mb-1 text-right text-xs font-semibold ${key === today ? "text-sky-700" : "text-slate-500"}`}>{date.getDate()}</p>{events.slice(0, 2).map((event) => <button key={event.id} onClick={() => void createSession(event.id)} className="mb-1 w-full rounded-md bg-sky-100 p-1.5 text-left text-[11px] leading-4 text-sky-950 hover:bg-sky-200"><b>Tiết {event.startTiet}</b><br /><span className="line-clamp-1">{event.courseName}</span></button>)}{events.length > 2 && <p className="px-1 text-xs text-slate-500">+{events.length - 2} buổi</p>}</div>; })}</div></section></div>;
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const schedules = useTeacherSchedules();
+  const today = schoolToday();
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [month, setMonth] = useState(() => new Date(`${today}T12:00:00`));
+  const create = useMutation({
+    mutationFn: teacherApi.create,
+    onSuccess: (session) => {
+      void queryClient.invalidateQueries({ queryKey: ["teacher"] });
+      navigate(
+        session.status === "CLOSED"
+          ? `/teacher/reports?sessionId=${session.sessionId}`
+          : `/teacher/session/${session.sessionId}`
+      );
+    }
+  });
+  const grouped = useMemo(() => {
+    const result = new Map<string, TeacherSchedule[]>();
+    for (const item of schedules.data ?? []) {
+      const day = result.get(item.date) ?? [];
+      day.push(item);
+      result.set(item.date, day);
+    }
+    result.forEach((items) =>
+      items.sort((a, b) => a.startTiet - b.startTiet || a.classCode.localeCompare(b.classCode))
+    );
+    return result;
+  }, [schedules.data]);
+  const cells = useMemo(() => {
+    const first = new Date(month.getFullYear(), month.getMonth(), 1, 12);
+    const start = new Date(first);
+    start.setDate(first.getDate() - ((first.getDay() + 6) % 7));
+    return Array.from({ length: 42 }, (_, i) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + i);
+      return date;
+    });
+  }, [month]);
+  const selected = grouped.get(selectedDate) ?? [];
+  const todayItems = grouped.get(today) ?? [];
+  const activeCount = schedules.data?.filter((item) => item.sessionStatus === "OPEN" && item.date === today).length ?? 0;
+  const goToday = () => {
+    setMonth(new Date(`${today}T12:00:00`));
+    setSelectedDate(today);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.14em] text-sky-700">Không gian giảng viên</p>
+          <h1 className="mt-1 font-serif text-3xl font-semibold">Lịch giảng dạy</h1>
+          <p className="mt-2 text-sm text-slate-600">Chọn ngày, kiểm tra buổi học rồi bắt đầu điểm danh.</p>
+        </div>
+        <Button asChild variant="outline" className="min-h-11">
+          <Link to="/teacher/reports">
+            <ClipboardList aria-hidden="true" />
+            Kết quả điểm danh
+          </Link>
+        </Button>
+      </div>
+      {schedules.isError && <ErrorNotice error={schedules.error} retry={() => void schedules.refetch()} />}
+      {create.isError && <ErrorNotice error={create.error} />}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[
+          { label: "Buổi dạy hôm nay", count: todayItems.length },
+          { label: "Buổi đang điểm danh", count: activeCount },
+          {
+            label: "Buổi trong tháng",
+            count:
+              schedules.data?.filter((item) => item.date.startsWith(calendarDateKey(month).slice(0, 7))).length ?? 0
+          }
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-5 py-4"
+          >
+            <span className="text-sm text-slate-600">{item.label}</span>
+            <span className="text-2xl font-bold tabular-nums">
+              {schedules.isPending || schedules.isError ? "—" : item.count}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+        <section
+          className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"
+          aria-label="Lịch theo tháng"
+        >
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold capitalize">
+              {month.toLocaleDateString("vi-VN", { month: "long", year: "numeric" })}
+            </h2>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" className="min-h-11" onClick={goToday}>
+                Hôm nay
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-11 w-11"
+                aria-label="Tháng trước"
+                onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1, 12))}
+              >
+                <ChevronLeft aria-hidden="true" />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-11 w-11"
+                aria-label="Tháng sau"
+                onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1, 12))}
+              >
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+          <div className="grid grid-cols-7 gap-y-1">
+            {["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((day) => (
+              <div key={day} className="py-2 text-center text-xs font-semibold text-slate-500">
+                {day}
+              </div>
+            ))}
+            {cells.map((date) => {
+              const key = calendarDateKey(date);
+              const events = grouped.get(key) ?? [];
+              const isSelected = key === selectedDate;
+              return (
+                <button
+                  key={key}
+                  aria-label={`${formatSchoolDate(key)}, ${events.length} buổi học`}
+                  aria-pressed={isSelected}
+                  aria-current={key === today ? "date" : undefined}
+                  onClick={() => setSelectedDate(key)}
+                  className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border transition-colors sm:min-h-16 ${isSelected ? "border-slate-900 bg-slate-900 text-white" : key === today ? "border-sky-600 bg-sky-50 text-sky-900" : "border-transparent hover:bg-slate-100"} ${!isSelected && date.getMonth() !== month.getMonth() ? "text-slate-400" : ""}`}
+                >
+                  <span className="text-sm font-semibold">{date.getDate()}</span>
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${events.length ? (isSelected ? "bg-white" : "bg-sky-600") : "bg-transparent"}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-4 border-t pt-4 text-xs text-slate-600">
+            <span aria-hidden="true" className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-sky-600" />
+            Ngày có buổi dạy · Chọn ngày để xem đầy đủ các buổi.
+          </p>
+        </section>
+        <section className="min-w-0 space-y-4" aria-labelledby="selected-day">
+          <div className="flex items-start gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-800">
+              <CalendarDays aria-hidden="true" className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 id="selected-day" className="font-bold">
+                {selectedDate === today ? "Buổi dạy hôm nay" : `Buổi dạy ngày ${formatSchoolDate(selectedDate)}`}
+              </h2>
+              <p className="text-sm text-slate-600">{formatSchoolDate(selectedDate)} · Giờ Việt Nam</p>
+            </div>
+          </div>
+          {schedules.isPending ? (
+            <p role="status" className="rounded-2xl border bg-white p-6 text-sm text-slate-600">
+              Đang tải lịch giảng dạy…
+            </p>
+          ) : !schedules.isError && selected.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center">
+              <p className="font-semibold">Không có buổi dạy trong ngày này</p>
+              <p className="mt-1 text-sm text-slate-600">Chọn ngày có dấu chấm trên lịch để xem buổi học.</p>
+            </div>
+          ) : (
+            selected.map((item) => (
+              <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-sky-800">
+                    Tiết {item.startTiet}–{item.endTiet}
+                  </p>
+                  {item.sessionStatus === "OPEN" && item.date !== today ? (
+                    <span className="text-xs font-semibold text-amber-800">Hết ngày điểm danh · Chưa kết thúc</span>
+                  ) : item.sessionStatus ? (
+                    <SessionBadge status={item.sessionStatus} />
+                  ) : (
+                    <span className="text-xs text-slate-500">
+                      {item.date < today ? "Chưa ghi nhận điểm danh" : "Chưa mở điểm danh"}
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-lg font-bold">{item.courseName || item.courseCode || "Buổi học"}</h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  {item.classCode}
+                  {item.courseCode ? ` · ${item.courseCode}` : ""}
+                </p>
+                <p className="mt-2 text-sm text-slate-600">{item.startTime && item.endTime ? `${item.startTime.slice(0, 5)}–${item.endTime.slice(0, 5)}` : "Chưa có khung giờ cho các tiết này"}</p>
+                <p className="mt-3 flex items-center gap-1.5 text-sm text-slate-600">
+                  <MapPin aria-hidden="true" className="h-4 w-4" />
+                  {item.roomName || "Chưa có phòng"}
+                </p>
+                <div className="mt-5 border-t pt-4">
+                  {item.sessionId ? (
+                    <Button
+                      asChild
+                      className="min-h-11 w-full"
+                      variant={item.sessionStatus === "CLOSED" ? "outline" : "default"}
+                    >
+                      <Link
+                        to={
+                          item.sessionStatus === "CLOSED"
+                            ? `/teacher/reports?sessionId=${item.sessionId}`
+                            : `/teacher/session/${item.sessionId}`
+                        }
+                      >
+                        {item.sessionStatus === "CLOSED" ? (
+                          <ClipboardList aria-hidden="true" />
+                        ) : (
+                          <QrCode aria-hidden="true" />
+                        )}
+                        {item.sessionStatus === "CLOSED" ? "Xem kết quả" : item.date !== today ? "Xem và kết thúc phiên" : "Tiếp tục điểm danh"}
+                      </Link>
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        className="min-h-11 w-full"
+                        disabled={create.isPending || item.date !== today}
+                        onClick={() => create.mutate(item.id)}
+                      >
+                        <QrCode aria-hidden="true" />
+                        {create.isPending && create.variables === item.id ? "Đang mở điểm danh…" : "Bắt đầu điểm danh"}
+                      </Button>
+                      {item.date !== today && (
+                        <p className="mt-2 text-xs text-slate-500">Chỉ mở điểm danh vào ngày diễn ra buổi học.</p>
+                      )}
+                    </>
+                  )}
+                </div>
+              </article>
+            ))
+          )}
+        </section>
+      </div>
+    </div>
+  );
 }

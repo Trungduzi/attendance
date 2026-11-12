@@ -22,3 +22,7 @@ Import theo đúng thứ tự dưới đây. Mỗi file sử dụng sheet đầu
 ## Dữ liệu mặt
 
 Import ảnh khuôn mặt tại **Nhập dữ liệu → Hồ sơ khuôn mặt** bằng ZIP. Mỗi ảnh đặt theo MSSV, ví dụ `21520001.jpg`. Không thêm hậu tố khác vào MSSV.
+# Khung giờ ca học
+
+File `06_Khung_gio_ca_hoc.xlsx` có bốn cột: Tiết bắt đầu, Tiết kết thúc, Giờ bắt đầu và Giờ kết thúc. Vào Admin → Nhập dữ liệu → Khung giờ ca học, chọn file, xem trước và xác nhận lưu. Hệ thống đồng bộ giờ cho lịch đã có và lịch nhập sau khi cả hai số tiết khớp chính xác. Lịch không khớp cần cấu hình ca tương ứng.
+
