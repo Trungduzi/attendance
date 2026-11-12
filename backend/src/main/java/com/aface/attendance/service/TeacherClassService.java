@@ -22,6 +22,7 @@ public class TeacherClassService {
     private final EnrollmentRepository enrollments;
     private final StudentRepository students;
     private final ScheduleService scheduleService;
+    private final TeacherStudentAttendanceService studentAttendance;
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list() {
@@ -38,10 +39,11 @@ public class TeacherClassService {
         access.requireClass(classId);
         var courseClass = classes.findById(classId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lớp học phần"));
         var classSchedules = schedules.findByCourseClassId(classId);
+        var absenceCounts = studentAttendance.absenceCounts(classId, classSchedules);
         var studentIds = enrollments.findByCourseClassId(classId).stream().map(e -> e.getStudentId()).toList();
         var roster = students.findAllById(studentIds).stream().sorted(Comparator.comparing(Student::getMssv))
                 .map(s -> Map.<String, Object>of("id", s.getId(), "mssv", s.getMssv(), "name", s.getName(),
-                        "className", Objects.toString(s.getClassName(), ""))).toList();
+                        "className", Objects.toString(s.getClassName(), ""), "absenceCount", absenceCounts.getOrDefault(s.getId(), 0L))).toList();
         var lessons = scheduleService.getTeacherSchedules(null).stream()
                 .filter(s -> classId.toString().equals(s.get("courseClassId")))
                 .sorted(Comparator.comparing((Map<String, Object> s) -> Objects.toString(s.get("date"), ""))

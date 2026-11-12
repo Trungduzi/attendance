@@ -20,7 +20,8 @@ class TeacherClassServiceTest {
     final EnrollmentRepository enrollments = mock(EnrollmentRepository.class);
     final StudentRepository students = mock(StudentRepository.class);
     final ScheduleService scheduleService = mock(ScheduleService.class);
-    final TeacherClassService service = new TeacherClassService(access, classes, courses, schedules, enrollments, students, scheduleService);
+    final TeacherStudentAttendanceService studentAttendance = mock(TeacherStudentAttendanceService.class);
+    final TeacherClassService service = new TeacherClassService(access, classes, courses, schedules, enrollments, students, scheduleService, studentAttendance);
     final LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
 
     @Test void classifiesBasedOnFirstAndLastScheduledDay() {
