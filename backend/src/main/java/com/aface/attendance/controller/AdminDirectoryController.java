@@ -64,7 +64,7 @@ public class AdminDirectoryController {
         data.put("id", s.getId().toString()); data.put("mssv", s.getMssv()); data.put("name", s.getName());
         data.put("className", Optional.ofNullable(s.getClassName()).orElse("")); data.put("courseYear", Optional.ofNullable(s.getCourseYear()).orElse(""));
         data.put("email", Optional.ofNullable(s.getEmail()).orElse("")); data.put("enrollmentCount", enrollments.findByStudentId(s.getId()).size());
-        users.findById(s.getUserId()).ifPresent(user -> { data.put("username", user.getUsername()); data.put("enabled", user.getEnabled()); });
+        if (s.getUserId() != null) users.findById(s.getUserId()).ifPresent(user -> { data.put("username", user.getUsername()); data.put("enabled", user.getEnabled()); });
         return ResponseEntity.ok(ApiResponse.success(data));
     }
 

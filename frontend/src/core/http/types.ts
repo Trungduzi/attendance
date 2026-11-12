@@ -1,5 +1,11 @@
 import type { AxiosRequestConfig, AxiosResponse } from "axios";
 
+declare module "axios" {
+  interface AxiosRequestConfig {
+    silent?: boolean;
+  }
+}
+
 export interface AuthAdapter {
   getAccessToken: () => string | null | undefined;
 }

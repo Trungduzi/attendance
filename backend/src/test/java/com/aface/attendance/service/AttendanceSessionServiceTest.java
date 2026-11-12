@@ -1,0 +1,194 @@
+package com.aface.attendance.service;
+
+import com.aface.attendance.entity.*;
+import com.aface.attendance.repository.*;
+import com.aface.attendance.util.QrTokenUtil;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class AttendanceSessionServiceTest {
+    @Mock AttendanceSessionRepository sessionRepo;
+    @Mock AttendanceRecordRepository recordRepo;
+    @Mock ScheduleRepository scheduleRepo;
+    @Mock CourseClassRepository classRepo;
+    @Mock CourseRepository courseRepo;
+    @Mock RoomRepository roomRepo;
+    @Mock EnrollmentRepository enrollmentRepo;
+    @Mock QrTokenUtil qrTokenUtil;
+    @Mock TeacherAccessService access;
+    @Mock ReportService reports;
+    @Mock AttendanceEventPublisher events;
+    @InjectMocks AttendanceSessionService service;
+
+    final UUID classId = UUID.randomUUID();
+    final UUID scheduleId = UUID.randomUUID();
+    final UUID sessionId = UUID.randomUUID();
+    final UUID courseId = UUID.randomUUID();
+    final Schedule schedule = Schedule.builder().id(scheduleId).courseClassId(classId)
+            .date(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))).endTime(java.time.LocalTime.MAX).startTiet(1).endTiet(3).build();
+    final AttendanceSession session = AttendanceSession.builder().id(sessionId).scheduleId(scheduleId)
+            .courseClassId(classId).status("OPEN").startedAt(Instant.now()).autoCloseAt(Instant.now().plusSeconds(1800)).qrTokenHash("old").build();
+
+    void stubSummary() {
+        when(scheduleRepo.findById(scheduleId)).thenReturn(Optional.of(schedule));
+        when(classRepo.findById(classId)).thenReturn(Optional.of(CourseClass.builder().id(classId).courseId(courseId).code("CNTT01").build()));
+    }
+
+    @Test void repeatCreateReturnsExistingSessionWithoutResettingQrOrRecords() {
+        when(scheduleRepo.findByIdForUpdate(scheduleId)).thenReturn(Optional.of(schedule));
+        when(sessionRepo.findByScheduleIdOrderByStartedAtDesc(scheduleId)).thenReturn(List.of(session));
+        stubSummary();
+        var result = service.create(scheduleId);
+        assertEquals(sessionId, result.get("sessionId"));
+        assertEquals("old", result.get("qrToken"));
+        verify(sessionRepo, never()).save(any());
+        verify(qrTokenUtil, never()).generate(any());
+    }
+
+    @Test void completedScheduleDoesNotCreateAnotherSession() {
+        session.setStatus("CLOSED");
+        when(scheduleRepo.findByIdForUpdate(scheduleId)).thenReturn(Optional.of(schedule));
+        when(sessionRepo.findByScheduleIdOrderByStartedAtDesc(scheduleId)).thenReturn(List.of(session));
+        stubSummary();
+        assertEquals("CLOSED", service.create(scheduleId).get("status"));
+        verify(sessionRepo, never()).save(any());
+        verify(qrTokenUtil, never()).generate(any());
+    }
+
+    @Test void createStoresActorScheduleAndFreshQr() {
+        when(scheduleRepo.findByIdForUpdate(scheduleId)).thenReturn(Optional.of(schedule));
+        var actor = User.builder().id(UUID.randomUUID()).role("TEACHER").build();
+        when(access.currentUser()).thenReturn(actor);
+        when(qrTokenUtil.generate(any())).thenReturn("fresh-qr");
+        when(qrTokenUtil.getExpirationSeconds()).thenReturn(30L);
+        stubSummary();
+        var result = service.create(scheduleId);
+        verify(sessionRepo).save(argThat(s -> actor.getId().equals(s.getCreatedBy()) && scheduleId.equals(s.getScheduleId())
+                && classId.equals(s.getCourseClassId()) && s.getQrExpiresAt().isAfter(Instant.now())));
+        assertEquals("fresh-qr", result.get("qrToken"));
+    }
+
+    @Test void cannotCreateForAnotherDay() {
+        schedule.setDate(schedule.getDate().plusDays(1));
+        when(scheduleRepo.findByIdForUpdate(scheduleId)).thenReturn(Optional.of(schedule));
+        assertThrows(IllegalArgumentException.class, () -> service.create(scheduleId));
+        verify(sessionRepo, never()).save(any());
+    }
+
+    @Test void oldOpenSessionCannotBeReopenedOrRefreshQr() {
+        schedule.setDate(schedule.getDate().minusDays(13));
+        when(scheduleRepo.findByIdForUpdate(scheduleId)).thenReturn(Optional.of(schedule));
+        when(sessionRepo.findByScheduleIdOrderByStartedAtDesc(scheduleId)).thenReturn(List.of(session));
+        when(sessionRepo.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        when(scheduleRepo.findById(scheduleId)).thenReturn(Optional.of(schedule));
+        assertThrows(IllegalArgumentException.class, () -> service.create(scheduleId));
+        assertThrows(IllegalArgumentException.class, () -> service.refreshQr(sessionId));
+        verify(qrTokenUtil, never()).generate(any());
+        verify(sessionRepo, never()).save(any());
+    }
+
+    @Test void oldOpenSessionDoesNotExposeQr() {
+        schedule.setDate(schedule.getDate().minusDays(13));
+        when(sessionRepo.findById(sessionId)).thenReturn(Optional.of(session));
+        stubSummary();
+        var result = service.getSession(sessionId);
+        var info = (Map<?, ?>) result.get("session");
+        assertEquals(false, info.get("attendanceAllowed"));
+        assertNull(info.get("qrToken"));
+    }
+
+    @Test void cannotMutateAnotherTeachersSession() {
+        when(sessionRepo.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(access).requireClass(classId);
+        assertThrows(ResponseStatusException.class, () -> service.close(sessionId));
+        assertThrows(ResponseStatusException.class, () -> service.refreshQr(sessionId));
+        verifyNoInteractions(recordRepo, events);
+        verify(sessionRepo, never()).save(any());
+    }
+
+    @Test void closingPersistsOnlyMissingStudentsAndCountsPresentSeparately() {
+        UUID presentId = UUID.randomUUID();
+        UUID absentId = UUID.randomUUID();
+        var records = new ArrayList<>(List.of(AttendanceRecord.builder().id(UUID.randomUUID()).studentId(presentId).sessionId(sessionId).status("PRESENT").build()));
+        when(sessionRepo.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        when(recordRepo.findBySessionId(sessionId)).thenReturn(records);
+        when(enrollmentRepo.findByCourseClassId(classId)).thenReturn(List.of(
+                Enrollment.builder().studentId(presentId).courseClassId(classId).build(),
+                Enrollment.builder().studentId(absentId).courseClassId(classId).build()));
+        when(recordRepo.saveAll(anyList())).thenAnswer(call -> {
+            List<AttendanceRecord> saved = call.getArgument(0);
+            records.addAll(saved);
+            return saved;
+        });
+        stubSummary();
+        var result = service.close(sessionId);
+        assertEquals("CLOSED", result.get("status"));
+        assertEquals(1L, result.get("presentCount"));
+        assertEquals(2, result.get("totalCount"));
+        assertEquals(2, records.size());
+        assertEquals("ABSENT", records.getLast().getStatus());
+        assertEquals(absentId, records.getLast().getStudentId());
+        assertNull(records.getLast().getFaceConfidence());
+        assertNull(session.getQrTokenHash());
+        assertNull(session.getQrExpiresAt());
+        Instant closedAt = session.getClosedAt();
+        service.close(sessionId);
+        assertEquals(closedAt, session.getClosedAt());
+        verify(recordRepo, times(1)).saveAll(anyList());
+        verify(events, times(1)).afterCommit(eq(sessionId), anyMap());
+    }
+
+    @Test void closedSessionCannotRefreshQr() {
+        session.setStatus("CLOSED");
+        when(sessionRepo.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        assertThrows(IllegalArgumentException.class, () -> service.refreshQr(sessionId));
+        verifyNoInteractions(qrTokenUtil);
+    }
+
+    @Test void reopeningClosedSessionGrantsThirtyMinutesWithoutDeletingAttendance() {
+        session.setStatus("CLOSED");
+        when(sessionRepo.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        when(qrTokenUtil.generate(sessionId)).thenReturn("new-qr");
+        stubSummary();
+        Instant before = Instant.now();
+        var result = service.reopen(sessionId);
+        assertEquals("OPEN", result.get("status"));
+        assertTrue(!session.getAutoCloseAt().isBefore(before.plusSeconds(1800)));
+        assertTrue(session.getAutoCloseAt().isBefore(Instant.now().plusSeconds(1801)));
+        verify(recordRepo, never()).deleteAll();
+        assertEquals("new-qr", result.get("qrToken"));
+    }
+
+    @Test void overdueSessionIsClosedAndCannotBeRefreshed() {
+        session.setAutoCloseAt(Instant.now().minusSeconds(1));
+        when(sessionRepo.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        when(scheduleRepo.findById(scheduleId)).thenReturn(Optional.of(schedule));
+        assertThrows(IllegalArgumentException.class, () -> service.refreshQr(sessionId));
+        service.closeIfOverdue(sessionId);
+        assertEquals("CLOSED", session.getStatus());
+        verify(events).afterCommit(eq(sessionId), anyMap());
+    }
+
+    @Test void detailReturnsEnrichedSavedRoster() {
+        when(sessionRepo.findById(sessionId)).thenReturn(Optional.of(session));
+        var roster = List.<Map<String, Object>>of(Map.of("mssv", "SV001", "name", "Sinh viên mẫu", "status", "PRESENT"));
+        when(reports.getRecords(sessionId)).thenReturn(roster);
+        stubSummary();
+        assertEquals(roster, service.getSession(sessionId).get("records"));
+    }
+}

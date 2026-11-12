@@ -25,24 +25,12 @@ public class ScheduleService {
     private final EnrollmentRepository enrollmentRepo;
     private final StudentRepository studentRepo;
     private final UserRepository userRepo;
+    private final TeacherAccessService access;
+    private final AttendanceSessionRepository sessionRepo;
+    private final AttendanceRecordRepository recordRepo;
 
     public List<Map<String, Object>> getTeacherSchedules(String dateStr) {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        String username = auth != null ? (auth.getPrincipal() instanceof com.aface.attendance.entity.User u ? u.getUsername() : auth.getName()) : null;
-        // tìm teacher theo username hoặc name
-        var teacherOpt = auth != null && auth.getPrincipal() instanceof com.aface.attendance.entity.User user
-                ? teacherRepo.findByUserId(user.getId())
-                : Optional.<com.aface.attendance.entity.Teacher>empty();
-        if (teacherOpt.isEmpty()) teacherOpt = teacherRepo.findAll().stream().filter(t -> username != null && (username.equalsIgnoreCase(t.getCode()) || username.equalsIgnoreCase(t.getName()) || (t.getEmail()!=null && username.equalsIgnoreCase(t.getEmail())))).findFirst();
-        // fallback: nếu là teacher01 user, lấy teacher đầu
-        if (teacherOpt.isEmpty() && username != null && username.startsWith("teacher")) {
-            var all = teacherRepo.findAll();
-            if (!all.isEmpty()) teacherOpt = Optional.of(all.get(0));
-        }
-        if (teacherOpt.isEmpty()) return List.of();
-        var teacher = teacherOpt.get();
-        var classes = classRepo.findAll().stream().filter(c -> teacher.getId().equals(c.getTeacherId())).collect(Collectors.toList());
-        Set<UUID> classIds = classes.stream().map(CourseClass::getId).collect(Collectors.toSet());
+        Set<UUID> classIds = access.classIds();
         var schedules = scheduleRepo.findAll().stream().filter(s -> classIds.contains(s.getCourseClassId())).collect(Collectors.toList());
         if (dateStr != null && !dateStr.isBlank()) {
             LocalDate d = LocalDate.parse(dateStr);
@@ -69,7 +57,15 @@ public class ScheduleService {
             LocalDate d = LocalDate.parse(dateStr);
             schedules = schedules.stream().filter(s -> d.equals(s.getDate())).collect(Collectors.toList());
         }
-        return schedules.stream().map(this::toMap).collect(Collectors.toList());
+        UUID studentId = studentOpt.get().getId();
+        return schedules.stream().map(schedule -> {
+            var result = toMap(schedule);
+            var sessionId = (UUID) result.get("sessionId");
+            var record = sessionId == null ? null : recordRepo.findBySessionIdAndStudentId(sessionId, studentId).orElse(null);
+            result.put("attendanceStatus", record == null ? null : record.getStatus());
+            result.put("manualOverride", record != null && Boolean.TRUE.equals(record.getManualOverride()));
+            return result;
+        }).collect(Collectors.toList());
     }
 
     private Map<String, Object> toMap(Schedule s) {
@@ -79,9 +75,12 @@ public class ScheduleService {
         var room = s.getRoomId() != null ? roomRepo.findById(s.getRoomId()).orElse(null) : null;
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", s.getId().toString());
+        m.put("courseClassId", s.getCourseClassId().toString());
         m.put("date", s.getDate() != null ? s.getDate().toString() : null);
         m.put("startTiet", s.getStartTiet());
         m.put("endTiet", s.getEndTiet());
+        m.put("startTime", s.getStartTime());
+        m.put("endTime", s.getEndTime());
         m.put("courseCode", course != null ? course.getCode() : null);
         m.put("courseName", course != null ? course.getName() : null);
         m.put("classCode", cc != null ? cc.getCode() : null);
@@ -89,6 +88,14 @@ public class ScheduleService {
         m.put("roomName", room != null ? room.getName() : null);
         m.put("roomLat", room != null ? room.getLat() : null);
         m.put("roomLng", room != null ? room.getLng() : null);
+        m.put("roomRadiusM", room != null ? room.getRadiusM() : null);
+        var sessions = sessionRepo.findByScheduleIdOrderByStartedAtDesc(s.getId());
+        var session = sessions.stream().filter(item -> "OPEN".equals(item.getStatus())).findFirst()
+                .orElse(sessions.isEmpty() ? null : sessions.getFirst());
+        m.put("sessionId", session == null ? null : session.getId());
+        m.put("sessionStatus", session == null ? null : session.getStatus());
+        m.put("attendanceAllowed", session != null && "OPEN".equals(session.getStatus()) && AttendanceDate.isToday(s)
+                && session.getAutoCloseAt() != null && session.getAutoCloseAt().isAfter(java.time.Instant.now()));
         return m;
     }
 }

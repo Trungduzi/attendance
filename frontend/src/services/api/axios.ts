@@ -23,9 +23,11 @@ function processQueue(error: unknown) {
 axiosInstance.interceptors.response.use(
   (res) => res,
   async (error) => {
-    const original = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+    // The shared HTTP client wraps Axios errors; retain the request for cookie refresh.
+    const original = (error.config ?? error.cause?.config) as
+      (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
     const status = (error as { status?: number }).status ?? error.response?.status;
-    const isAuthUrl = error.config?.url?.includes("/auth/");
+    const isAuthUrl = original?.url?.includes("/auth/");
     if (status === 401 && original && !original._retry && !isAuthUrl) {
       if (isRefreshing) {
         return new Promise<void>((resolve, reject) => {

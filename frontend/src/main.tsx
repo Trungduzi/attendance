@@ -31,13 +31,14 @@ async function trySilentRefresh() {
     // không có refreshToken hợp lệ -> ở login
   }
 }
-trySilentRefresh();
-
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-      <Toaster richColors position="top-right" />
-    </QueryClientProvider>
-  </React.StrictMode>
+// Restore the user before route guards run, preserving deep links on reload.
+void trySilentRefresh().finally(() =>
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+        <Toaster richColors position="top-right" />
+      </QueryClientProvider>
+    </React.StrictMode>
+  )
 );

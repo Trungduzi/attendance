@@ -20,6 +20,7 @@ export const adminNav: NavItem[] = [
       { label: "Giảng viên", path: "/admin/import-teachers", icon: GraduationCap },
       { label: "Hồ sơ khuôn mặt", path: "/admin/import-faces", icon: Camera },
       { label: "Thời khóa biểu", path: "/admin/import-timetable", icon: CalendarDays },
+      { label: "Khung giờ ca học", path: "/admin/import-lesson-times", icon: CalendarDays },
       { label: "Đồng bộ đăng ký học", path: "/admin/enrollment-sync", icon: FileSpreadsheet },
       { label: "Phòng học & GPS", path: "/admin/rooms", icon: MapPin }
     ]
@@ -30,6 +31,7 @@ export const adminNav: NavItem[] = [
 
 export const teacherNav: NavItem[] = [
   { label: "Lịch dạy", path: "/teacher", icon: CalendarDays },
+  { label: "Lớp học phần", path: "/teacher/classes", icon: Users },
   { label: "Báo cáo lớp", path: "/teacher/reports", icon: BarChart3 }
 ];
 

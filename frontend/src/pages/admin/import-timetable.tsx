@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
 
 import { ExcelDropzone } from "@/components/common/ExcelDropzone";
 
@@ -78,6 +79,7 @@ export default function ImportTimetablePage() {
   return (
     <div className="mx-auto max-w-6xl p-6">
       <h1 className="mb-1 text-2xl font-semibold">Import thời khóa biểu</h1>
+      <nav aria-label="Nhập lịch học" className="my-4 flex flex-wrap gap-2"><span className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Thời khóa biểu</span><Link className="rounded-lg border px-4 py-2 text-sm font-semibold hover:bg-slate-100" to="/admin/import-lesson-times">Khung giờ ca học</Link></nav>
       <p className="mb-4 text-sm text-muted-foreground">
         Url riêng ADMIN: /api/admin/timetable/import - Cột: Mã HP | Tên HP | Lớp HP | Giáo viên | Ngày (yyyy-MM-dd) |
         Tiết BD | Tiết KT | Phòng - Server @Transactional, lỗi sẽ rollback

@@ -2165,3 +2165,48 @@ React will try to recreate this component tree from scratch using the error boun
 5:37:29 PM [vite] (client) [console.warn] No `HydrateFallback` element provided to render during initial hydration
 5:38:18 PM [vite] (client) [console.warn] No `HydrateFallback` element provided to render during initial hydration
 5:41:55 PM [vite] (client) [console.warn] No `HydrateFallback` element provided to render during initial hydration
+8:00:28 PM [vite] (client) [Unhandled rejection] AppError: Request failed with status code 403
+ > parseAppError src/core/http/errors.ts:76:11
+    74 |      const data = error.response?.data;
+    75 |      const message = extractResponseMessage(data) ?? error.message ?? "Request failed";
+    76 |      return new AppError(message, {
+       |             ^
+    77 |        status: error.response?.status,
+    78 |        code: error.code,
+ > src/core/http/client.ts:60:23
+ > Axios$1.request node_modules/axios/lib/core/Axios.js:42:13
+
+8:00:28 PM [vite] (client) [Unhandled rejection] AppError: Request failed with status code 403
+ > parseAppError src/core/http/errors.ts:76:11
+    74 |      const data = error.response?.data;
+    75 |      const message = extractResponseMessage(data) ?? error.message ?? "Request failed";
+    76 |      return new AppError(message, {
+       |             ^
+    77 |        status: error.response?.status,
+    78 |        code: error.code,
+ > src/core/http/client.ts:60:23
+ > Axios$1.request node_modules/axios/lib/core/Axios.js:42:13
+
+8:00:30 PM [vite] (client) [Unhandled rejection] AppError: Request failed with status code 403
+ > parseAppError src/core/http/errors.ts:76:11
+    74 |      const data = error.response?.data;
+    75 |      const message = extractResponseMessage(data) ?? error.message ?? "Request failed";
+    76 |      return new AppError(message, {
+       |             ^
+    77 |        status: error.response?.status,
+    78 |        code: error.code,
+ > src/core/http/client.ts:60:23
+ > Axios$1.request node_modules/axios/lib/core/Axios.js:42:13
+
+8:00:30 PM [vite] (client) [Unhandled rejection] AppError: Request failed with status code 403
+ > parseAppError src/core/http/errors.ts:76:11
+    74 |      const data = error.response?.data;
+    75 |      const message = extractResponseMessage(data) ?? error.message ?? "Request failed";
+    76 |      return new AppError(message, {
+       |             ^
+    77 |        status: error.response?.status,
+    78 |        code: error.code,
+ > src/core/http/client.ts:60:23
+ > Axios$1.request node_modules/axios/lib/core/Axios.js:42:13
+
+8:00:31 PM [vite] (client) [console.warn] No `HydrateFallback` element provided to render during initial hydration

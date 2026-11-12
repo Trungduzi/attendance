@@ -2,6 +2,7 @@ package com.aface.attendance.controller;
 
 import com.aface.attendance.dto.response.ApiResponse;
 import com.aface.attendance.service.AttendanceSessionService;
+import com.aface.attendance.service.AttendanceAdjustmentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,6 +18,22 @@ import java.util.UUID;
 public class AttendanceSessionController {
 
     private final AttendanceSessionService service;
+    private final AttendanceAdjustmentService adjustments;
+
+    public record AdjustmentRequest(String status, String reason) {}
+
+    @PutMapping("/teacher/sessions/{sessionId}/students/{studentId}/attendance")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> adjust(@PathVariable UUID sessionId, @PathVariable UUID studentId, @RequestBody AdjustmentRequest request) {
+        adjustments.adjust(sessionId, studentId, request.status(), request.reason());
+        return ResponseEntity.ok(ApiResponse.success(null, "Đã cập nhật trạng thái điểm danh"));
+    }
+
+    @GetMapping("/teacher/sessions")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ResponseEntity<ApiResponse<List<Map<String,Object>>>> list() {
+        return ResponseEntity.ok(ApiResponse.success(service.list()));
+    }
 
     @PostMapping("/teacher/sessions")
     @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
@@ -36,6 +53,12 @@ public class AttendanceSessionController {
     @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
     public ResponseEntity<ApiResponse<Map<String,Object>>> close(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(service.close(id), "Đã đóng phiên điểm danh"));
+    }
+
+    @PostMapping("/teacher/sessions/{id}/reopen")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String,Object>>> reopen(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(service.reopen(id), "Đã mở lại điểm danh trong 30 phút"));
     }
 
     @GetMapping("/teacher/sessions/{id}")
