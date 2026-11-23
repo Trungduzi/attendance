@@ -27,6 +27,10 @@ public class AttendanceSession {
     private Instant closedAt;
     @Column(name = "auto_close_at")
     private Instant autoCloseAt;
+    @Column(name = "reopen_count", nullable = false)
+    private int reopenCount;
+    @Column(name = "reopened_at")
+    private Instant reopenedAt;
     @Column(name = "created_by")
     private UUID createdBy;
     @Column(name = "created_at")

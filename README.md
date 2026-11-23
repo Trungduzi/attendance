@@ -87,6 +87,10 @@ cd ai-service
 pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8001
 
+# Kiểm tra /health: model_loaded và liveness_loaded phải đều là true.
+# Liveness dùng model MiniFASNetV2 có sẵn trong ai-service/models, chạy CPU local.
+# Có thể đặt LIVENESS_THRESHOLD (mặc định 0.5) trước khi chạy AI service.
+
 # frontend
 cd frontend
 npm ci
@@ -127,7 +131,7 @@ aface-attendacne/
 ├── backend/                # Spring Boot 3.3, Java 21, Flyway + pgvector
 │   ├── Dockerfile          # gradle bootJar -> eclipse-temurin:21-jre + curl
 │   └── src/main/resources/application.yml
-└── ai-service/             # FastAPI, InsightFace buffalo_l, fallback mock
+└── ai-service/             # FastAPI, InsightFace buffalo_l và MiniFASNetV2 liveness
     ├── Dockerfile
     └── app/main.py
 ```

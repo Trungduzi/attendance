@@ -34,6 +34,7 @@ public class AttendanceService {
     private final GpsService gpsService;
     private final FaceService faceService;
     private final AttendanceEventPublisher events;
+    private final AttendancePolicyService policy;
 
     @Transactional
     public Map<String, Object> check(UUID scheduleId, String qrToken, Double lat, Double lng, String deviceInfo, Boolean isMockLocation, String imageBase64) {
@@ -50,8 +51,7 @@ public class AttendanceService {
         if (!"OPEN".equals(session.getStatus())) throw new IllegalArgumentException("Phiên đã đóng, không thể điểm danh");
         var schedule = scheduleRepo.findById(session.getScheduleId())
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lịch học"));
-        AttendanceDate.requireToday(schedule);
-        AttendanceSessionService.requireActive(session);
+        policy.requireAttendance(schedule, session);
         if (!qrToken.equals(session.getQrTokenHash()) || session.getQrExpiresAt() == null
                 || !session.getQrExpiresAt().isAfter(java.time.Instant.now())) {
             throw new IllegalArgumentException("Mã điểm danh đã hết hạn hoặc được thay mới. Vui lòng dùng mã đang hiển thị.");
@@ -83,7 +83,9 @@ public class AttendanceService {
             distanceM = gpsResult.getDistanceM();
         }
 
-        // 4. Liveness + 5. Face - docx:5.4 steps 4-5 (Phase 8 refinement) - optional if imageBase64 provided
+        // 4. Liveness + 5. Face are mandatory for attendance, including direct API calls.
+        if (imageBase64 == null || imageBase64.isBlank())
+            throw new IllegalArgumentException("Vui lòng chụp và gửi ảnh khuôn mặt để điểm danh.");
         Double faceConfidence = null;
         Boolean livenessPassed = null;
         byte[] attendanceImage = null;
@@ -99,8 +101,7 @@ public class AttendanceService {
         }
 
         // 6. Check trùng - docx:6
-        AttendanceDate.requireToday(schedule);
-        AttendanceSessionService.requireActive(session);
+        policy.requireAttendance(schedule, session);
         AttendanceRecord record = previous != null ? previous : AttendanceRecord.builder()
                 .id(UUID.randomUUID())
                 .sessionId(sessionId)

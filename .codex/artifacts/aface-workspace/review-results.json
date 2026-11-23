@@ -1,0 +1,248 @@
+[
+  {
+    "name": "login field errors",
+    "pass": true
+  },
+  {
+    "name": "admin search focus",
+    "pass": true
+  },
+  {
+    "name": "admin search role links",
+    "pass": true
+  },
+  {
+    "name": "admin accent insensitive search",
+    "pass": true
+  },
+  {
+    "name": "admin search focus trapped",
+    "pass": true
+  },
+  {
+    "name": "admin search escape",
+    "pass": true
+  },
+  {
+    "name": "admin search focus restored",
+    "pass": true
+  },
+  {
+    "name": "admin search navigation",
+    "pass": true
+  },
+  {
+    "name": "settings width 1440",
+    "pass": true
+  },
+  {
+    "name": "settings width 375",
+    "pass": true
+  },
+  {
+    "name": "settings controls 44px",
+    "pass": true,
+    "detail": [
+      44,
+      44,
+      44,
+      44,
+      44
+    ]
+  },
+  {
+    "name": "settings payload (mock PUT)",
+    "pass": true
+  },
+  {
+    "name": "GPS dialog fits",
+    "pass": true
+  },
+  {
+    "name": "directory empty search",
+    "pass": true
+  },
+  {
+    "name": "admin viewport 1440x1000",
+    "pass": true
+  },
+  {
+    "name": "admin viewport 375x812",
+    "pass": true
+  },
+  {
+    "name": "admin viewport 768x1024",
+    "pass": true
+  },
+  {
+    "name": "admin viewport 1024x768",
+    "pass": true
+  },
+  {
+    "name": "admin viewport 812x375",
+    "pass": true
+  },
+  {
+    "name": "admin landscape menu usable",
+    "pass": true
+  },
+  {
+    "name": "admin runtime errors",
+    "pass": true,
+    "detail": []
+  },
+  {
+    "name": "teacher search focus",
+    "pass": true
+  },
+  {
+    "name": "teacher search role links",
+    "pass": true
+  },
+  {
+    "name": "teacher accent insensitive search",
+    "pass": true
+  },
+  {
+    "name": "teacher search focus trapped",
+    "pass": true
+  },
+  {
+    "name": "teacher search escape",
+    "pass": true
+  },
+  {
+    "name": "teacher search focus restored",
+    "pass": true
+  },
+  {
+    "name": "teacher search navigation",
+    "pass": true
+  },
+  {
+    "name": "teacher week selection",
+    "pass": true
+  },
+  {
+    "name": "teacher mobile calendar starts compact",
+    "pass": true
+  },
+  {
+    "name": "teacher next month",
+    "pass": true
+  },
+  {
+    "name": "teacher return today",
+    "pass": true
+  },
+  {
+    "name": "teacher next lesson",
+    "pass": true
+  },
+  {
+    "name": "teacher viewport 1440x1000",
+    "pass": true
+  },
+  {
+    "name": "teacher viewport 375x812",
+    "pass": true
+  },
+  {
+    "name": "teacher viewport 768x1024",
+    "pass": true
+  },
+  {
+    "name": "teacher viewport 1024x768",
+    "pass": true
+  },
+  {
+    "name": "teacher viewport 812x375",
+    "pass": true
+  },
+  {
+    "name": "teacher landscape menu usable",
+    "pass": true
+  },
+  {
+    "name": "teacher runtime errors",
+    "pass": true,
+    "detail": []
+  },
+  {
+    "name": "student search focus",
+    "pass": true
+  },
+  {
+    "name": "student search role links",
+    "pass": true
+  },
+  {
+    "name": "student accent insensitive search",
+    "pass": true
+  },
+  {
+    "name": "student search focus trapped",
+    "pass": true
+  },
+  {
+    "name": "student search escape",
+    "pass": true
+  },
+  {
+    "name": "student search focus restored",
+    "pass": true
+  },
+  {
+    "name": "student search navigation",
+    "pass": true
+  },
+  {
+    "name": "student week selection",
+    "pass": true
+  },
+  {
+    "name": "student mobile calendar starts compact",
+    "pass": true
+  },
+  {
+    "name": "student next month",
+    "pass": true
+  },
+  {
+    "name": "student return today",
+    "pass": true
+  },
+  {
+    "name": "student next lesson",
+    "pass": true
+  },
+  {
+    "name": "student viewport 1440x1000",
+    "pass": true
+  },
+  {
+    "name": "student viewport 375x812",
+    "pass": true
+  },
+  {
+    "name": "student viewport 768x1024",
+    "pass": true
+  },
+  {
+    "name": "student viewport 1024x768",
+    "pass": true
+  },
+  {
+    "name": "student viewport 812x375",
+    "pass": true
+  },
+  {
+    "name": "student landscape menu usable",
+    "pass": true
+  },
+  {
+    "name": "student runtime errors",
+    "pass": true,
+    "detail": []
+  }
+]

@@ -4,6 +4,9 @@ import axiosInstance from "@/services/api/axios";
 import { ArrowLeft, KeyRound, Lock, Save, Trash2, Unlock } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
+
+import { FormActions } from "@/components/common/page-sections";
+
 import { StudentFaceReference } from "./student-face-reference";
 
 type Kind = "students" | "teachers" | "classes";
@@ -52,12 +55,22 @@ const config: Record<
 };
 
 export default function DirectoryDetailPage() {
+  const { pathname } = useLocation();
+  return <DirectoryDetailForm key={pathname} />;
+}
+
+function DirectoryDetailForm() {
   const { id } = useParams();
   const { pathname } = useLocation();
   const routeSegment = pathname.split("/")[2];
-  const kind: Kind | undefined = routeSegment === "course-classes" ? "classes"
-    : routeSegment === "students" ? "students"
-      : routeSegment === "teachers" ? "teachers" : undefined;
+  const kind: Kind | undefined =
+    routeSegment === "course-classes"
+      ? "classes"
+      : routeSegment === "students"
+        ? "students"
+        : routeSegment === "teachers"
+          ? "teachers"
+          : undefined;
   const page = kind ? config[kind] : undefined;
   const navigate = useNavigate();
   const [data, setData] = useState<RecordData | null>(null);
@@ -73,10 +86,18 @@ export default function DirectoryDetailPage() {
   };
 
   useEffect(() => {
-    if (page && id) void load();
-  }, [kind, id]);
-
-  // console.log(page, "data", data);
+    if (!page || !id) return;
+    const controller = new AbortController();
+    axiosInstance
+      .get("/admin/directory/" + kind + "/" + id, { signal: controller.signal })
+      .then(({ data: response }) => {
+        if (!controller.signal.aborted) setData(response.data ?? response);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) navigate(page.listPath);
+      });
+    return () => controller.abort();
+  }, [kind, id, page, navigate]);
 
   if (!page || !data) return <p className="py-12 text-sm text-slate-500">Đang tải hồ sơ…</p>;
 
@@ -125,7 +146,7 @@ export default function DirectoryDetailPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="min-w-0">
       <Link
         to={page?.listPath}
         className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-600 transition hover:text-slate-950"
@@ -135,8 +156,7 @@ export default function DirectoryDetailPage() {
       </Link>
       <div className="mt-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-bold uppercase tracking-[.14em] text-sky-700">Hồ sơ chi tiết</p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold text-slate-950">
+          <h1 className="mt-1 text-[28px] font-bold text-slate-950">
             {page?.label}: {String(data?.name ?? data?.code ?? "—")}
           </h1>
           <p className="mt-2 text-sm text-slate-600">Cập nhật dữ liệu cơ bản và trạng thái tài khoản từ một nơi.</p>
@@ -153,31 +173,40 @@ export default function DirectoryDetailPage() {
           </span>
         )}
       </div>
-      <section className="mt-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-        <div className="grid gap-5 sm:grid-cols-2">
+      <section className="mt-6 overflow-hidden workspace-panel">
+        <div className="grid items-start gap-x-6 gap-y-5 p-5 sm:grid-cols-2 sm:p-6">
           {page?.fields?.map((field) => (
-            <label key={field.key} className="block text-sm font-semibold text-slate-700">
+            <label key={field.key} className="block text-xs font-medium text-slate-700">
               {field.label}
               <input
                 value={String(data?.[field.key] ?? "")}
                 disabled={!field.editable}
                 onChange={(event) => setData({ ...data, [field.key]: event.target.value })}
-                className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-normal text-slate-950 outline-none transition focus:border-sky-600 focus:ring-2 focus:ring-sky-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500"
+                className="mt-2 min-h-11 w-full rounded-lg border border-input bg-white px-3 text-sm font-normal text-slate-950 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500"
               />
             </label>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={() => void save()}
-          disabled={saving}
-          className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-bold text-white transition hover:bg-slate-800 disabled:opacity-60"
-        >
-          <Save aria-hidden="true" className="h-4 w-4" />
-          {saving ? "Đang lưu…" : "Lưu thay đổi"}
-        </button>
+        <FormActions>
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={saving}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-60"
+          >
+            <Save aria-hidden="true" className="h-4 w-4" />
+            {saving ? "Đang lưu…" : "Lưu thay đổi"}
+          </button>
+        </FormActions>
       </section>
-      {kind === "students" && id && <StudentFaceReference key={id} studentId={id} mssv={String(data.mssv ?? "")} name={String(data.name ?? "sinh viên")} />}
+      {kind === "students" && id && (
+        <StudentFaceReference
+          key={id}
+          studentId={id}
+          mssv={String(data.mssv ?? "")}
+          name={String(data.name ?? "sinh viên")}
+        />
+      )}
       {kind !== "classes" && (
         <section className="mt-6 rounded-2xl border border-rose-200 bg-white p-5 shadow-sm sm:p-7">
           <h2 className="text-lg font-semibold text-slate-950">Quản lý tài khoản</h2>

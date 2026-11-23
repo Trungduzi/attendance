@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BarChart3, CalendarDays, Camera, FileSpreadsheet, GraduationCap, History, LayoutDashboard, MapPin, Users } from "lucide-react";
+import { BarChart3, CalendarDays, Camera, FileSpreadsheet, GraduationCap, History, LayoutDashboard, MapPin, Settings2, Users } from "lucide-react";
 
 export interface NavItem {
   label: string;
@@ -26,6 +26,7 @@ export const adminNav: NavItem[] = [
     ]
   },
   { label: "Lịch sử nhập", path: "/admin/import-history", icon: History },
+  { label: "Cấu hình điểm danh", path: "/admin/attendance-settings", icon: Settings2 },
   { label: "Báo cáo", path: "/admin/reports", icon: BarChart3 }
 ];
 

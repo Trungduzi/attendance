@@ -16,5 +16,6 @@ public interface ScheduleRepository extends JpaRepository<Schedule, UUID> {
     @Query("select s from Schedule s where s.id = :id")
     Optional<Schedule> findByIdForUpdate(@Param("id") UUID id);
     List<Schedule> findByCourseClassId(UUID courseClassId);
+    List<Schedule> findByDate(LocalDate date);
     boolean existsByCourseClassIdAndRoomIdAndDateAndStartTietAndEndTiet(UUID courseClassId, UUID roomId, LocalDate date, Integer startTiet, Integer endTiet);
 }

@@ -1,10 +1,12 @@
 import { useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
-import { toast } from "sonner";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 
 import { ExcelDropzone } from "@/components/common/ExcelDropzone";
+import { FormSection, PageHeader } from "@/components/common/page-sections";
+import { Button } from "@/components/ui/button";
 
 interface Preview {
   totalRows: number;
@@ -34,6 +36,7 @@ export default function ImportTimetablePage() {
 
   const handleFile = async (f: File) => {
     setFile(f);
+    setPreview(null);
     setLoading(true);
     try {
       const form = new FormData();
@@ -77,14 +80,27 @@ export default function ImportTimetablePage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl p-6">
-      <h1 className="mb-1 text-2xl font-semibold">Import thời khóa biểu</h1>
-      <nav aria-label="Nhập lịch học" className="my-4 flex flex-wrap gap-2"><span className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Thời khóa biểu</span><Link className="rounded-lg border px-4 py-2 text-sm font-semibold hover:bg-slate-100" to="/admin/import-lesson-times">Khung giờ ca học</Link></nav>
-      <p className="mb-4 text-sm text-muted-foreground">
-        Url riêng ADMIN: /api/admin/timetable/import - Cột: Mã HP | Tên HP | Lớp HP | Giáo viên | Ngày (yyyy-MM-dd) |
-        Tiết BD | Tiết KT | Phòng - Server @Transactional, lỗi sẽ rollback
-      </p>
-      <ExcelDropzone onFile={handleFile} />
+    <div className="min-w-0">
+      <PageHeader title="Nhập thời khóa biểu" description="Cập nhật lịch học, giảng viên và phòng học từ tệp Excel." />
+      <nav aria-label="Nhập lịch học" className="my-4 flex flex-wrap gap-2">
+        <span className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">Thời khóa biểu</span>
+        <Link
+          className="rounded-lg border px-4 py-2 text-sm font-semibold hover:bg-slate-100"
+          to="/admin/import-lesson-times"
+        >
+          Khung giờ ca học
+        </Link>
+      </nav>
+      <FormSection
+        title="Tải tệp dữ liệu"
+        description="Mã HP | Tên HP | Lớp HP | Giáo viên | Ngày | Tiết BD | Tiết KT | Phòng"
+      >
+        <ExcelDropzone
+          onFile={handleFile}
+          hint="Mã HP | Tên HP | Lớp HP | Giáo viên | Ngày | Tiết BD | Tiết KT | Phòng"
+          disabled={loading || confirming}
+        />
+      </FormSection>
       {file && (
         <p className="mt-3 text-sm">
           File: {file.name} {loading && "(đang xử lý...)"}
@@ -92,7 +108,7 @@ export default function ImportTimetablePage() {
       )}
       {loading && !file && <p className="mt-3 text-sm text-muted-foreground">Đang xử lý file trên server...</p>}
       {preview && (
-        <div className="mt-6">
+        <div className="mt-6 workspace-panel p-5 sm:p-6">
           <div className="mb-3 flex gap-4 text-sm">
             <span>Tổng: {preview.totalRows}</span>
             <span className="text-green-600">Hợp lệ: {preview.validRows}</span>
@@ -130,13 +146,9 @@ export default function ImportTimetablePage() {
               </tbody>
             </table>
           </div>
-          <button
-            onClick={handleConfirm}
-            disabled={confirming || loading}
-            className="mt-4 rounded bg-primary px-6 py-2 text-sm text-primary-foreground disabled:opacity-50"
-          >
+          <Button onClick={handleConfirm} disabled={confirming || loading || preview.validRows === 0} className="mt-5 ml-auto flex">
             {confirming ? "Đang lưu (transaction)..." : `Xác nhận import ${preview.validRows} dòng`}
-          </button>
+          </Button>
         </div>
       )}
     </div>

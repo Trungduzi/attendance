@@ -31,7 +31,7 @@ class AttendanceImagePersistenceTest {
     final GpsService gps = mock(GpsService.class);
     final FaceService face = mock(FaceService.class);
     final AttendanceEventPublisher events = mock(AttendanceEventPublisher.class);
-    final AttendanceService service = new AttendanceService(sessions, records, images, adjustments, students, enrollments, schedules, mock(RoomRepository.class), qr, gps, face, events);
+    final AttendanceService service = new AttendanceService(sessions, records, images, adjustments, students, enrollments, schedules, mock(RoomRepository.class), qr, gps, face, events, mock(AttendancePolicyService.class));
     @AfterEach void clearAuth() { SecurityContextHolder.clearContext(); }
 
     void prepare() {
@@ -84,6 +84,13 @@ class AttendanceImagePersistenceTest {
     @Test void rejectsMissingScheduleBeforeReadingQr() {
         assertThrows(IllegalArgumentException.class, () -> service.check(null, "qr", 10.0, 106.0, "device", false, "image"));
         verifyNoInteractions(qr, sessions, records);
+    }
+
+    @Test void studentCannotBypassFaceAndLivenessByOmittingPhoto() {
+        prepare();
+        assertThrows(IllegalArgumentException.class, () -> service.check(scheduleId, "qr", 10.0, 106.0, "device", false, null));
+        verify(records, never()).save(any());
+        verifyNoInteractions(images, adjustments, face, events);
     }
 
     @Test void retryRequiresPhotoAndNeverOverwritesWithoutOne() {

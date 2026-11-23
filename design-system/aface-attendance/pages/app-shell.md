@@ -1,50 +1,17 @@
-# App Shell Page Overrides
+﻿# Application shell
 
-> **PROJECT:** AFace Attendance
-> **Generated:** 2026-10-29 23:27:57
-> **Page Type:** Dashboard / Data View
+Applies to administrator, lecturer and student routes. Follow `../MASTER.md`.
 
-> ⚠️ **IMPORTANT:** Rules in this file **override** the Master file (`design-system/MASTER.md`).
-> Only deviations from the Master are documented here. For all other rules, refer to the Master.
-
----
-
-## Page-Specific Rules
-
-### Layout Overrides
-
-- **Max Width:** 1200px (standard)
-- **Layout:** Full-width sections, centered content
-
-### Spacing Overrides
-
-- No overrides — use Master spacing
-
-### Typography Overrides
-
-- No overrides — use Master typography
-
-### Color Overrides
-
-- No overrides — use Master colors
-
-### Component Overrides
-
-- Avoid: Icon buttons without labels
-- Avoid: Use a clickable div or reveal the only action on hover
-- Avoid: Block paste or require manual OTP transcription with no alternative
-
----
-
-## Page-Specific Components
-
-- No unique components for this page
-
----
-
-## Recommendations
-
-- Effects: Purposeful admin feedback and restrained transitions
-- Accessibility: Add aria-label for icon-only buttons
-- Accessibility: Prefer a button and expose pressed or selected state that matches the visible label
-- Security / Accessibility: Allow password managers and paste; offer passkeys OAuth or another non-cognitive method
+- AFace product identity, graphite 248px sidebar and warm neutral 84px header.
+- Desktop sidebar can collapse to an 80px icon rail using the header toggle.
+  The browser remembers the preference across pages and reloads. Icon links keep
+  accessible names and titles; grouped routes open a keyboard-operable flyout.
+  The mobile drawer always shows full labels, independently of this preference.
+- Red filled active navigation; gold avatar and subtle supporting accents.
+- Desktop breakpoint 1024px. Smaller screens use a focus-trapping drawer.
+- Short viewport layout keeps navigation usable in landscape orientation.
+- Header search resolves actual routes for the active role and supports Ctrl/Cmd+K.
+- Main content max 1480px; shared 16/28/36px gutters. No duplicated outer padding.
+- Forms use PageHeader, FormSection and FormActions, 44px controls and consistent columns.
+- Teacher/student month calendar collapses below 1280px; the week and agenda stay visible.
+- Maintain real data, permission checks, semantic status colors and keyboard focus.

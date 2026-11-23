@@ -17,6 +17,7 @@ export interface TeacherSchedule {
   sessionId: string | null;
   sessionStatus: "OPEN" | "CLOSED" | null;
   attendanceAllowed?: boolean;
+  canManualOpen?: boolean;
 }
 
 export interface TeacherSession extends Omit<TeacherSchedule, "id" | "sessionId" | "sessionStatus"> {
@@ -31,6 +32,8 @@ export interface TeacherSession extends Omit<TeacherSchedule, "id" | "sessionId"
   remainingCount: number;
   attendanceAllowed: boolean;
   autoCloseAt: string | null;
+  canReopen: boolean;
+  reopenCount: number;
   qrToken?: string | null;
   expiresAt?: string | null;
   expiresIn?: number;
@@ -101,6 +104,7 @@ export function useTeacherSchedules() {
     queryKey: ["teacher", userId, "schedules"],
     queryFn: async ({ signal }) =>
       (await axiosInstance.get<TeacherSchedule[]>("/teacher/schedules", { signal, silent: true })).data,
+    refetchInterval: 15000,
     retry: false
   });
 }

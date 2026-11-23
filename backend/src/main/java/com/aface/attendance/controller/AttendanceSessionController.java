@@ -58,7 +58,7 @@ public class AttendanceSessionController {
     @PostMapping("/teacher/sessions/{id}/reopen")
     @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
     public ResponseEntity<ApiResponse<Map<String,Object>>> reopen(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success(service.reopen(id), "Đã mở lại điểm danh trong 30 phút"));
+        return ResponseEntity.ok(ApiResponse.success(service.reopen(id), "Đã mở lại điểm danh theo cấu hình"));
     }
 
     @GetMapping("/teacher/sessions/{id}")

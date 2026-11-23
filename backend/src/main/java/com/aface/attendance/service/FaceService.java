@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -42,7 +43,7 @@ public class FaceService {
     @Value("${app.face.threshold:0.45}")
     private double faceThreshold;
 
-    @Value("${app.face.liveness-enabled:false}")
+    @Value("${app.face.liveness-enabled:true}")
     private boolean livenessEnabled;
 
     private final RestTemplate restTemplate = new RestTemplate();
@@ -77,8 +78,11 @@ public class FaceService {
     }
 
     public Map<String, Object> livenessByBase64(String base64) {
+        return checkLiveness(decodeBase64(base64));
+    }
+
+    private Map<String, Object> checkLiveness(byte[] bytes) {
         if (!livenessEnabled) return Map.of("passed", true, "skipped", true, "enabled", false);
-        byte[] bytes = decodeBase64(base64);
         Map<String, Object> aiRes = callAiLivenessBytes(bytes);
         Boolean passed = (Boolean) aiRes.get("passed");
         if (passed == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ liveness trả về dữ liệu không hợp lệ");
@@ -105,6 +109,10 @@ public class FaceService {
             HttpEntity<MultiValueMap<String, Object>> req = new HttpEntity<>(body, headers);
             ResponseEntity<Map> res = restTemplate.postForEntity(url, req, Map.class);
             if (res.getBody() != null) return res.getBody();
+        } catch (HttpClientErrorException e) {
+            if (e.getStatusCode().value() == 400 || e.getStatusCode().value() == 422)
+                throw new IllegalArgumentException("Ảnh không hợp lệ hoặc phải có đúng một khuôn mặt. Vui lòng chụp lại.");
+            throw aiUnavailable("xác thực khuôn mặt", e);
         } catch (Exception e) { throw aiUnavailable("xác thực khuôn mặt", e); }
         throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI không trả về kết quả xác thực");
     }
@@ -119,6 +127,10 @@ public class FaceService {
             HttpEntity<MultiValueMap<String, Object>> req = new HttpEntity<>(body, headers);
             ResponseEntity<Map> res = restTemplate.postForEntity(url, req, Map.class);
             if (res.getBody() != null) return res.getBody();
+        } catch (HttpClientErrorException e) {
+            if (e.getStatusCode().value() == 400 || e.getStatusCode().value() == 422)
+                throw new IllegalArgumentException("Ảnh không hợp lệ hoặc phải có đúng một khuôn mặt. Vui lòng chụp lại.");
+            throw aiUnavailable("kiểm tra liveness", e);
         } catch (Exception e) { throw aiUnavailable("kiểm tra liveness", e); }
         throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI không trả về kết quả liveness");
     }
@@ -263,8 +275,11 @@ public class FaceService {
         FaceProfile fp = faceRepo.findById(studentId).orElseThrow(() -> new IllegalArgumentException("Chưa đăng ký khuôn mặt, vui lòng enroll trước"));
         if (fp.getEmbedding() == null) throw new IllegalArgumentException("Chưa có embedding");
 
-        // Gọi AI /verify với embedding hiện tại
-        Map<String, Object> aiRes = callAiVerify(file, fp.getEmbedding());
+        byte[] bytes;
+        try { bytes = file.getBytes(); }
+        catch (java.io.IOException e) { throw new IllegalArgumentException("Không đọc được ảnh khuôn mặt", e); }
+        checkLiveness(bytes);
+        Map<String, Object> aiRes = callAiVerifyBytes(bytes, fp.getEmbedding());
         Double confidence = aiRes.get("confidence") instanceof Number n ? n.doubleValue() : 0.0;
         Boolean passed = (Boolean) aiRes.get("passed");
         if (passed == null) passed = confidence != null && confidence > 0.45;
@@ -303,23 +318,6 @@ public class FaceService {
             throw aiUnavailable("tạo hồ sơ khuôn mặt", error);
         }
         throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI không trả về embedding");
-    }
-
-    private Map<String, Object> callAiVerify(MultipartFile file, String storedEmbedding) {
-        try {
-            String url = aiBaseUrl + "/verify";
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-            MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-            body.add("file", new ByteArrayResource(file.getBytes()) {
-                @Override public String getFilename() { return file.getOriginalFilename(); }
-            });
-            body.add("reference_embedding", storedEmbedding);
-            HttpEntity<MultiValueMap<String, Object>> req = new HttpEntity<>(body, headers);
-            ResponseEntity<Map> res = restTemplate.postForEntity(url, req, Map.class);
-            if (res.getBody() != null) return res.getBody();
-        } catch (Exception e) { throw aiUnavailable("xác thực khuôn mặt", e); }
-        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI không trả về kết quả xác thực");
     }
 
     private ResponseStatusException aiUnavailable(String action, Exception cause) {

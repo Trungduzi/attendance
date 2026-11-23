@@ -49,7 +49,7 @@ export function StudentFaceReference({ studentId, mssv, name }: { studentId: str
     }
   });
 
-  return <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="student-face-heading">
+  return <section className="mt-6 workspace-panel p-5 shadow-sm sm:p-7" aria-labelledby="student-face-heading">
     <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
       <div className="grid h-40 w-40 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
         {image.data && imageUrl && !image.isError ? <img src={imageUrl} alt={`Ảnh khuôn mặt mẫu của ${name}`} className="h-full w-full object-contain" /> : <ScanFace aria-hidden="true" className="h-12 w-12 text-slate-400" />}
