@@ -7,7 +7,7 @@ export interface StudentSchedule {
   startTime: string | null; endTime: string | null; courseCode: string | null;
   courseName: string | null; classCode: string; teacherName: string | null; roomName: string | null;
   roomLat: number | null; roomLng: number | null; roomRadiusM: number | null;
-  sessionStatus: "OPEN" | "CLOSED" | null; attendanceAllowed: boolean;
+  sessionId: string | null; sessionStatus: "OPEN" | "CLOSED" | null; attendanceAllowed: boolean;
   attendanceStatus: "PRESENT" | "LATE" | "ABSENT" | "RETRY" | null; manualOverride: boolean;
 }
 export function useStudentSchedules() {
@@ -36,4 +36,9 @@ export function attendanceMessage(item: StudentSchedule) {
   if (item.attendanceAllowed) return "Đang mở điểm danh";
   if (item.sessionStatus === "CLOSED") return "Đã kết thúc điểm danh";
   return "Chưa mở điểm danh";
+}
+
+export function canAttend(item: StudentSchedule) {
+  return item.attendanceAllowed && item.attendanceStatus !== "PRESENT" && item.attendanceStatus !== "LATE"
+    && !(item.attendanceStatus === "ABSENT" && item.manualOverride);
 }

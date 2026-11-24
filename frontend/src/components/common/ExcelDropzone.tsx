@@ -1,6 +1,6 @@
 ﻿import { useId, useRef, useState } from "react";
 
-import { FileSpreadsheet, Upload } from "lucide-react";
+import { FileSpreadsheet, LoaderCircle, Upload } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -34,25 +34,31 @@ export function ExcelDropzone({
         setDragOver(false);
         select(event.dataTransfer.files);
       }}
-      className={`flex min-h-56 flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-7 text-center transition-colors ${dragOver ? "border-primary bg-brand-50" : "border-slate-300 bg-slate-50/60"} ${disabled ? "opacity-60" : ""}`}
+      className={`@container rounded-2xl border border-dashed transition-colors ${dragOver ? "border-primary bg-brand-50" : "border-slate-300 bg-slate-50/70"} ${disabled ? "opacity-70" : ""}`}
     >
-      <span className="mb-4 grid h-14 w-14 place-items-center rounded-2xl border border-gold-400/25 bg-gold-100/70 text-gold-700">
-        <FileSpreadsheet aria-hidden="true" strokeWidth={1.6} className="h-5 w-5" />
-      </span>
-      <p className="text-sm font-medium text-slate-700">Kéo thả tệp Excel vào đây</p>
-      <p id={hintId} className="mt-1 max-w-lg text-xs leading-5 text-slate-500">
-        {hint}
-      </p>
-      <Button
-        type="button"
-        variant="outline"
-        className="mt-4"
-        disabled={disabled}
-        onClick={() => input.current?.click()}
-      >
-        <Upload aria-hidden="true" />
-        {disabled ? "Đang xử lý…" : "Chọn tệp Excel"}
-      </Button>
+      <div className="flex min-h-40 flex-col items-center justify-center gap-3 p-5 text-center @xl:flex-row @xl:gap-5 @xl:px-7 @xl:text-left">
+        <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-brand-100 bg-brand-50 text-brand-700">
+          <FileSpreadsheet aria-hidden="true" strokeWidth={1.6} className="size-6" />
+        </span>
+        <div className="min-w-0 @xl:flex-1">
+          <p className="font-display text-base font-semibold tracking-tight">
+            {dragOver ? "Thả tệp để kiểm tra dữ liệu" : "Kéo thả tệp Excel vào đây"}
+          </p>
+          <p id={hintId} className="mt-1 text-xs leading-5 text-muted-foreground">
+            {hint}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          aria-describedby={hintId}
+          disabled={disabled}
+          onClick={() => input.current?.click()}
+        >
+          {disabled ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : <Upload aria-hidden="true" />}
+          {disabled ? "Đang xử lý…" : "Chọn tệp Excel"}
+        </Button>
+      </div>
       <input
         ref={input}
         aria-label="Chọn tệp Excel"

@@ -3,8 +3,10 @@ import { useState } from "react";
 import { ImportStatusLabel, ImportTypeLabel } from "@/enums/import.enum";
 import axiosInstance from "@/services/api/axios";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { History as HistoryIcon, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/common/page-sections";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -58,122 +60,141 @@ export default function ImportHistoryPage() {
     setRolling(true);
     try {
       const { data } = await axiosInstance.post(`/admin/imports/${selectedId}/rollback`);
-      toast.success(`Rollback thành công: ${data.reverted} dòng đã khôi phục`);
+      toast.success(`Đã hoàn tác: ${data.reverted} dòng đã khôi phục`);
       setDialogOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["admin", "imports"] });
     } catch (e: unknown) {
-      toast.error((e as { message?: string })?.message || "Rollback thất bại");
+      toast.error((e as { message?: string })?.message || "Không thể hoàn tác");
     } finally {
       setRolling(false);
     }
   };
 
   return (
-    <div className="min-w-0">
-      <h1 className="mb-1 text-2xl font-semibold">Lịch sử import</h1>
-      <p className="mb-4 text-sm text-muted-foreground">
-        Xem kết quả từng lần nhập dữ liệu và hoàn tác khi cần điều chỉnh.
-      </p>
-      <div className="mb-4 flex flex-wrap gap-2">
-        <Button
-          variant={filter === "" ? "default" : "secondary"}
-          size="sm"
-          className="cursor-pointer"
-          onClick={() => setFilter("")}
-        >
-          Tất cả
-        </Button>
-        <Button
-          variant={filter === "STUDENT" ? "default" : "secondary"}
-          size="sm"
-          className="cursor-pointer"
-          onClick={() => setFilter("STUDENT")}
-        >
-          {ImportTypeLabel.STUDENT}
-        </Button>
-        <Button
-          variant={filter === "TIMETABLE" ? "default" : "secondary"}
-          size="sm"
-          className="cursor-pointer"
-          onClick={() => setFilter("TIMETABLE")}
-        >
-          {ImportTypeLabel.TIMETABLE}
-        </Button>
-      </div>
-      {historyQuery.isError && (
-        <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-          Không tải được lịch sử.{" "}
-          <button className="font-semibold underline" onClick={() => void historyQuery.refetch()}>
-            Thử lại
-          </button>
-        </p>
-      )}
-      {loading ? (
-        <p className="text-sm">Đang tải...</p>
-      ) : (
-        <div className="overflow-x-auto rounded border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted">
-              <tr>
-                <th className="p-2 text-left">Thời gian</th>
-                <th className="p-2 text-left">Loại</th>
-                <th className="p-2 text-left">File</th>
-                <th className="p-2 text-left">Tổng</th>
-                <th className="p-2 text-left">Tạo/Cập nhật</th>
-                <th className="p-2 text-left">Trạng thái</th>
-                <th className="p-2 text-left">Hành động</th>
-              </tr>
-            </thead>
-            <tbody>
-              {histories.map((h) => (
-                <tr key={h.id} className="border-t">
-                  <td className="p-2 text-xs">{new Date(h.createdAt).toLocaleString("vi-VN")}</td>
-                  <td className="p-2">{ImportTypeLabel[h.type as keyof typeof ImportTypeLabel] ?? h.type}</td>
-                  <td className="p-2">{h.filename}</td>
-                  <td className="p-2">{h.totalRows}</td>
-                  <td className="p-2">
-                    {h.createdCount}/{h.updatedCount}
-                  </td>
-                  <td className="p-2">
-                    <span
-                      className={`rounded px-2 py-1 text-xs ${h.status === "ROLLED_BACK" ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"}`}
-                    >
-                      {ImportStatusLabel[h.status as keyof typeof ImportStatusLabel] ?? h.status}
-                    </span>
-                  </td>
-                  <td className="p-2">
-                    {h.status !== "ROLLED_BACK" && (
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        className="cursor-pointer"
-                        onClick={() => openRollbackDialog(h.id)}
-                      >
-                        Rollback
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {histories.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="p-4 text-center text-sm text-muted-foreground">
-                    Chưa có lịch sử
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+    <div className="workspace-page">
+      <PageHeader
+        title="Lịch sử nhập dữ liệu"
+        description="Tra cứu kết quả nhập sinh viên và thời khóa biểu, hoàn tác lần nhập khi cần."
+      />
+      <section className="workspace-panel">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3 sm:px-5">
+          <h2 className="font-display flex items-center gap-2.5 text-base font-bold">
+            <HistoryIcon aria-hidden="true" className="size-[18px] text-muted-foreground" />
+            Nhật ký nhập liệu
+          </h2>
+          <div
+            role="group"
+            aria-label="Lọc theo loại tệp"
+            className="flex flex-wrap gap-x-1"
+          >
+            {[["", "Tất cả"], ...Object.entries(ImportTypeLabel)].map(([value, label]) => (
+              <button
+                type="button"
+                key={value}
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
+                className={`min-h-11 border-b-2 px-3 text-xs font-semibold transition-colors ${filter === value ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-      )}
+        {historyQuery.isError && (
+          <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+            Không tải được lịch sử.{" "}
+            <button className="font-semibold underline" onClick={() => void historyQuery.refetch()}>
+              Thử lại
+            </button>
+          </p>
+        )}
+        {loading ? (
+          <p role="status" className="p-8 text-center text-sm text-muted-foreground">
+            Đang tải lịch sử…
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="bg-muted text-xs text-slate-600">
+                <tr>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3.5 text-left font-semibold">
+                    Thời gian
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3.5 text-left font-semibold">
+                    Loại
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3.5 text-left font-semibold">
+                    Tệp dữ liệu
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3.5 text-left font-semibold">
+                    Tổng
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3.5 text-left font-semibold">
+                    Tạo/Cập nhật
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3.5 text-left font-semibold">
+                    Trạng thái
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3.5 text-left font-semibold">
+                    Hành động
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {histories.map((h) => (
+                  <tr key={h.id} className="border-t">
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
+                      {new Date(h.createdAt).toLocaleString("vi-VN")}
+                    </td>
+                    <td className="px-4 py-3">{ImportTypeLabel[h.type as keyof typeof ImportTypeLabel] ?? h.type}</td>
+                    <td className="min-w-40 break-all px-4 py-3 font-semibold">{h.filename}</td>
+                    <td className="px-4 py-3">{h.totalRows}</td>
+                    <td className="px-4 py-3">
+                      {h.createdCount}/{h.updatedCount}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex whitespace-nowrap rounded-sm px-2 py-1 text-xs font-medium ${h.status === "ROLLED_BACK" ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"}`}
+                      >
+                        {h.status === "ROLLED_BACK"
+                          ? "Đã hoàn tác"
+                          : (ImportStatusLabel[h.status as keyof typeof ImportStatusLabel] ?? h.status)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {h.status !== "ROLLED_BACK" && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="cursor-pointer"
+                          onClick={() => openRollbackDialog(h.id)}
+                        >
+                          <Undo2 aria-hidden="true" /> Hoàn tác
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {!historyQuery.isError && histories.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="p-4 text-center text-sm text-muted-foreground">
+                      Chưa có lịch sử
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Xác nhận rollback?</DialogTitle>
+            <DialogTitle>Hoàn tác lần nhập này?</DialogTitle>
             <DialogDescription>
-              Dữ liệu đã tạo sẽ bị xóa, dữ liệu cập nhật sẽ được khôi phục về trước khi import. Hành động này không thể
-              hoàn tác.
+              Dữ liệu đã tạo sẽ bị xóa, dữ liệu cập nhật sẽ được khôi phục về thời điểm trước khi nhập. Hành động này
+              không thể hoàn tác.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -186,7 +207,7 @@ export default function ImportHistoryPage() {
               Hủy
             </Button>
             <Button variant="destructive" className="cursor-pointer" onClick={handleRollback} disabled={rolling}>
-              {rolling ? "Đang rollback..." : "Xác nhận rollback"}
+              {rolling ? "Đang hoàn tác…" : "Xác nhận hoàn tác"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -24,6 +24,7 @@ public class AdminDirectoryController {
     private final EnrollmentRepository enrollments;
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
+    private final com.aface.attendance.service.UniversityService university;
 
     @GetMapping("/students")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> studentList() {
@@ -109,7 +110,7 @@ public class AdminDirectoryController {
     @PutMapping("/classes/{id}")
     @Transactional
     public ResponseEntity<ApiResponse<Map<String, Object>>> updateClass(@PathVariable UUID id, @RequestBody Map<String, String> body) {
-        var c = courseClasses.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy lớp học phần"));
+        var c = university.requireMutableClass(id);
         String teacherCode = value(body, "teacherCode");
         var teacher = teachers.findByCode(teacherCode).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Mã GV: " + teacherCode));
         c.setTeacherId(teacher.getId()); courseClasses.save(c);

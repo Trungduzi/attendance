@@ -3,10 +3,12 @@ import { Link } from "react-router-dom";
 export function AFaceBrand({
   light = false,
   compact = false,
+  tagline = true,
   href = "/login"
 }: {
   light?: boolean;
   compact?: boolean;
+  tagline?: boolean;
   href?: string;
 }) {
   return (
@@ -19,11 +21,13 @@ export function AFaceBrand({
           >
             AFace<span className="text-gold-400">.</span>
           </span>
-          <span
-            className={`mt-1.5 block text-[10px] font-medium tracking-[0.16em] ${light ? "text-white/55" : "text-muted-foreground"}`}
-          >
-            SMART ATTENDANCE
-          </span>
+          {tagline && (
+            <span
+              className={`mt-1.5 block text-[10px] font-medium tracking-[0.16em] ${light ? "text-white/55" : "text-muted-foreground"}`}
+            >
+              SMART ATTENDANCE
+            </span>
+          )}
         </span>
       )}
     </Link>

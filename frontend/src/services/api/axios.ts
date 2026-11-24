@@ -1,23 +1,25 @@
 import { createHttpClient } from "@/core/http/client";
+import { useCurrentUserStore } from "@/store/current-user.store";
 import type { InternalAxiosRequestConfig } from "axios";
+import { resolveApiBase } from "./endpoints";
 
 const axiosInstance = createHttpClient({
-  baseURL: import.meta.env.VITE_BASE_BE || "http://localhost:8080/api",
+  baseURL: resolveApiBase(import.meta.env.VITE_BASE_BE, window.location.origin),
   timeout: 60000,
   onUnauthorized: () => {}
 });
 
 axiosInstance.defaults.withCredentials = true;
 
-let isRefreshing = false;
-let failedQueue: Array<{ resolve: () => void; reject: (e: unknown) => void }> = [];
+let refreshPromise: Promise<void> | null = null;
 
-function processQueue(error: unknown) {
-  failedQueue.forEach((p) => {
-    if (error) p.reject(error);
-    else p.resolve();
-  });
-  failedQueue = [];
+function refreshSession() {
+  if (!refreshPromise) {
+    refreshPromise = axiosInstance.post("/auth/refresh", {}, { silent: true })
+      .then(() => undefined)
+      .finally(() => { refreshPromise = null; });
+  }
+  return refreshPromise;
 }
 
 axiosInstance.interceptors.response.use(
@@ -29,24 +31,19 @@ axiosInstance.interceptors.response.use(
     const status = (error as { status?: number }).status ?? error.response?.status;
     const isAuthUrl = original?.url?.includes("/auth/");
     if (status === 401 && original && !original._retry && !isAuthUrl) {
-      if (isRefreshing) {
-        return new Promise<void>((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        }).then(() => axiosInstance.request(original));
-      }
       original._retry = true;
-      isRefreshing = true;
       try {
-        await axiosInstance.post("/auth/refresh");
-        processQueue(null);
-        return axiosInstance.request(original);
+        await refreshSession();
       } catch (e) {
-        processQueue(e);
-        window.location.href = "/login";
+        // A network outage or server failure is not an expired login session.
+        const refreshStatus = (e as { status?: number }).status;
+        if (refreshStatus === 401 || refreshStatus === 403) {
+          useCurrentUserStore.getState().setCurrentUserState({ user: null });
+          if (window.location.pathname !== "/login") window.location.replace("/login");
+        }
         return Promise.reject(e);
-      } finally {
-        isRefreshing = false;
       }
+      return axiosInstance.request(original);
     }
     return Promise.reject(error);
   }

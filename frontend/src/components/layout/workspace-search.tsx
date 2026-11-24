@@ -39,10 +39,10 @@ export function WorkspaceSearch({ nav }: { nav: NavItem[] }) {
       <Dialog.Trigger
         ref={trigger}
         aria-label="Tìm trang trong AFace"
-        className="flex h-11 w-11 items-center justify-center gap-2.5 rounded-xl border border-transparent text-muted-foreground transition-colors hover:bg-white hover:text-foreground sm:w-60 sm:justify-start sm:border-border sm:bg-white/70 sm:px-3"
+        className="flex h-11 w-11 shrink-0 items-center justify-center gap-2.5 rounded-xl border border-transparent text-muted-foreground transition-colors hover:text-foreground sm:w-60 sm:justify-start sm:border-border sm:bg-slate-50 sm:px-3 sm:hover:border-slate-300"
       >
         <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
-        <span className="hidden flex-1 text-left text-xs sm:block">Đi đến trang...</span>
+        <span className="hidden flex-1 whitespace-nowrap text-left text-xs sm:block">Tìm trang…</span>
         <kbd className="hidden rounded border bg-background px-1.5 py-0.5 text-[10px] sm:block">Ctrl K</kbd>
       </Dialog.Trigger>
       <Dialog.Portal>
@@ -53,7 +53,7 @@ export function WorkspaceSearch({ nav }: { nav: NavItem[] }) {
             trigger.current?.focus();
           }}
           aria-describedby={undefined}
-          className="fixed left-1/2 top-[12vh] z-[60] flex max-h-[76dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl"
+          className="fixed left-1/2 top-[12vh] z-[60] flex max-h-[76dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 flex-col overflow-hidden rounded-3xl border bg-white shadow-2xl"
         >
           <Dialog.Title className="sr-only">Tìm trang trong AFace</Dialog.Title>
           <div className="flex items-center gap-3 border-b px-5 py-3">

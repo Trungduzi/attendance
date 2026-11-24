@@ -21,6 +21,8 @@ export interface TeacherSchedule {
 }
 
 export interface TeacherSession extends Omit<TeacherSchedule, "id" | "sessionId" | "sessionStatus"> {
+  courseClassId: string;
+  termLabel: string;
   id: string;
   sessionId: string;
   scheduleId: string;

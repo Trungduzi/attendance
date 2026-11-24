@@ -20,11 +20,11 @@ public class TimetableImportController {
 
     @PostMapping("/import")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<TimetableImportPreviewResponse>> preview(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<ApiResponse<TimetableImportPreviewResponse>> preview(@RequestParam("file") MultipartFile file, @RequestParam(required=false) java.util.UUID termId) {
         if (file.isEmpty()) throw new IllegalArgumentException("Vui lòng chọn file Excel");
         String name = file.getOriginalFilename() != null ? file.getOriginalFilename() : "";
         if (!name.endsWith(".xlsx") && !name.endsWith(".xls")) throw new IllegalArgumentException("Chỉ hỗ trợ file .xlsx hoặc .xls");
-        var data = service.preview(file);
+        var data = service.preview(file, termId);
         return ResponseEntity.ok(ApiResponse.success(data, "Đọc " + data.getTotalRows() + " dòng, " + data.getValidRows() + " hợp lệ"));
     }
 

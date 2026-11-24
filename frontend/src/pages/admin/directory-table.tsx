@@ -1,11 +1,12 @@
-import { useMemo, useState } from "react";
+﻿import { useMemo, useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Search } from "lucide-react";
-import { Link } from "react-router-dom";
+import { ChevronRight, FileUp, Search, Users } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "@/components/common/page-sections";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 type Column = { key: string; label: string };
@@ -14,15 +15,22 @@ export function DirectoryTable({
   description,
   endpoint,
   columns,
-  detailBase
+  detailBase,
+  codeKey,
+  importPath
 }: {
   title: string;
   description: string;
   endpoint: string;
   columns: Column[];
   detailBase: string;
+  codeKey: string;
+  importPath: string;
 }) {
   const [query, setQuery] = useState("");
+  const [params, setParams] = useSearchParams();
+  const classFilter = endpoint.endsWith("/students") ? params.get("className") : null;
+  const yearFilter = endpoint.endsWith("/students") ? params.get("courseYear") : null;
   const directory = useQuery({
     queryKey: ["admin", "directory", endpoint],
     queryFn: async ({ signal }) => {
@@ -31,91 +39,141 @@ export function DirectoryTable({
       return Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [];
     }
   });
-  const loading = directory.isPending;
   const filtered = useMemo(
     () =>
-      (directory.data ?? []).filter((row) => Object.values(row).join(" ").toLowerCase().includes(query.toLowerCase())),
-    [directory.data, query]
+      (directory.data ?? []).filter(
+        (row) =>
+          (classFilter === null || String(row.className ?? "") === classFilter) &&
+          (yearFilter === null || String(row.courseYear ?? "") === yearFilter) &&
+          Object.values(row).join(" ").toLowerCase().includes(query.trim().toLowerCase())
+      ),
+    [directory.data, query, classFilter, yearFilter]
   );
+
   return (
-    <div>
-      <PageHeader title={title} description={description} />
-      <section className="workspace-panel">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b px-5 py-4">
-          <p className="text-xs text-muted-foreground" aria-live="polite">
-            {loading ? (
-              "Đang tải dữ liệu..."
-            ) : (
-              <>
-                <span className="mr-1.5 rounded-md bg-gold-100 px-2 py-1 font-semibold text-gold-700">
-                  {filtered.length}
-                </span>{" "}
-                bản ghi
-              </>
+    <div className="workspace-page">
+      <PageHeader
+        title={title}
+        description={description}
+        actions={
+          <Button asChild>
+            <Link to={importPath}>
+              <FileUp aria-hidden="true" />
+              Nhập danh sách
+            </Link>
+          </Button>
+        }
+      />
+      <section className="workspace-panel" aria-label={`Danh sách ${title.toLowerCase()}`}>
+        {(classFilter !== null || yearFilter !== null) && (
+          <div className="flex flex-wrap items-center gap-x-4 border-b bg-muted/50 px-(--panel-inset) text-sm">
+            <span>
+              Lớp {classFilter || "chưa xếp"} · Khóa {yearFilter || "chưa xác định"}
+            </span>
+            <button className="min-h-11 font-semibold text-primary underline" onClick={() => setParams({})}>
+              Xem tất cả sinh viên
+            </button>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b px-(--panel-inset) py-4">
+          <div className="flex items-center gap-2.5">
+            <Users className="size-[18px] text-slate-500" aria-hidden="true" />
+            <h2 className="font-display text-base font-bold">Danh sách hồ sơ</h2>
+            {!directory.isPending && !directory.isError && (
+              <span className="border-l pl-2.5 text-xs font-semibold tabular-nums text-slate-600" aria-live="polite">
+                {filtered.length.toLocaleString("vi-VN")} <span className="sr-only">hồ sơ</span>
+              </span>
             )}
-          </p>
-          <div className="relative w-full sm:w-80">
-            <Search aria-hidden="true" className="absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
+          </div>
+          <div className="relative w-full sm:w-72">
+            <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
             <Input
+              type="search"
               aria-label="Tìm kiếm danh mục"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className="pl-10"
-              placeholder="Tìm kiếm trong danh sách..."
+              placeholder="Tìm theo tên, mã hoặc email"
             />
           </div>
         </div>
-        <div>
-          {directory.isError && (
-            <p role="alert" className="border-b border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
-              Không tải được danh mục.{" "}
-              <button className="font-semibold underline" onClick={() => void directory.refetch()}>
-                Thử lại
-              </button>
-            </p>
-          )}
-        </div>
+        {directory.isError && (
+          <p role="alert" className="border-b border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-800">
+            Không tải được danh mục.{" "}
+            <button className="min-h-11 font-semibold underline" onClick={() => void directory.refetch()}>
+              Thử lại
+            </button>
+          </p>
+        )}
         <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <table className="w-full text-left text-[13px]">
+            <thead className="bg-muted text-xs font-semibold text-slate-600">
               <tr>
+                <th scope="col" className="whitespace-nowrap px-(--panel-inset) py-3.5">
+                  {title}
+                </th>
                 {columns.map((column) => (
-                  <th key={column.key} className="whitespace-nowrap px-5 py-3 font-bold">
+                  <th scope="col" key={column.key} className="whitespace-nowrap px-4 py-3.5">
                     {column.label}
                   </th>
                 ))}
-                <th className="px-5 py-3">Hành động</th>
+                <th scope="col" className="relative">
+                  <span className="sr-only">Xem hồ sơ</span>
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.map((row, index) => (
-                <tr key={String(row.id ?? index)} className="hover:bg-slate-50">
-                  {columns.map((column) => (
-                    <td key={column.key} className="whitespace-nowrap px-5 py-4 text-slate-700">
-                      {String(row[column.key] ?? "—")}
+            <tbody className="divide-y">
+              {filtered.map((row, index) => {
+                const name = String(row.name ?? "—");
+                const detail = detailBase + "/" + String(row.id);
+                return (
+                  <tr key={String(row.id ?? index)} className="group hover:bg-muted/70">
+                    <td className="whitespace-nowrap px-(--panel-inset) py-2">
+                      <Link to={detail} className="inline-flex min-h-11 items-center gap-3 hover:text-primary">
+                        <span>
+                          <span className="block font-semibold">{name}</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            {String(row[codeKey] ?? "—")}
+                          </span>
+                        </span>
+                      </Link>
                     </td>
-                  ))}
-                  <td className="px-5 py-4">
-                    <Link
-                      to={detailBase + "/" + String(row.id)}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-xs font-semibold text-slate-600 transition hover:bg-brand-50 hover:text-primary"
-                    >
-                      Chi tiết
-                      <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-              {!loading && !directory.isError && filtered.length === 0 && (
-                <tr>
-                  <td colSpan={columns.length + 1} className="px-5 py-12 text-center text-slate-500">
-                    Không tìm thấy dữ liệu phù hợp.
-                  </td>
-                </tr>
-              )}
+                    {columns.map((column) => (
+                      <td key={column.key} className="whitespace-nowrap px-4 py-2.5 text-slate-600">
+                        {String(row[column.key] ?? "—")}
+                      </td>
+                    ))}
+                    <td className="pr-3 text-right">
+                      <Link
+                        to={detail}
+                        aria-label={`Chi tiết hồ sơ ${name}`}
+                        className="inline-grid size-11 place-items-center rounded-xl text-slate-500 transition-colors hover:bg-brand-50 hover:text-primary"
+                      >
+                        <ChevronRight aria-hidden="true" className="size-4" />
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
+        {directory.isPending && (
+          <p role="status" className="px-5 py-10 text-center text-sm text-muted-foreground">
+            Đang tải danh sách…
+          </p>
+        )}
+        {!directory.isPending && !directory.isError && filtered.length === 0 && (
+          <div className="grid justify-items-center gap-3 px-5 py-12 text-center text-sm text-muted-foreground">
+            <Search aria-hidden="true" className="size-6" />
+            <p>Không tìm thấy hồ sơ phù hợp.</p>
+            {query && (
+              <Button variant="outline" onClick={() => setQuery("")}>
+                Xóa tìm kiếm
+              </Button>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );

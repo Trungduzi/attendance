@@ -18,6 +18,10 @@ public class Enrollment {
     private UUID courseClassId;
     @Column(name = "created_at")
     private Instant createdAt;
+    @Builder.Default private String status = "ACTIVE";
+    @Builder.Default private String studyType = "REGULAR";
+    private Instant withdrawnAt;
+    private String withdrawalReason;
     @PrePersist
     void prePersist() { if (createdAt == null) createdAt = Instant.now(); }
 }

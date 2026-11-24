@@ -5,6 +5,7 @@ import type { TeacherSchedule } from "./teacher-data";
 
 export type ClassState = "ACTIVE" | "COMPLETED" | "UPCOMING" | "NO_SCHEDULE";
 export interface TeacherClass {
+  termLabel: string;
   id: string; classCode: string; courseCode: string | null; courseName: string | null;
   studentCount: number; scheduleCount: number; firstDate: string | null; lastDate: string | null; state: ClassState;
 }

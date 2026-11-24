@@ -1,33 +1,34 @@
 import type { LucideIcon } from "lucide-react";
 
+const iconColors = ["text-primary", "text-gold-700", "text-slate-600"];
+
 export function ScheduleSummary({
   metrics,
-  loading
+  loading,
+  ariaLabel = "Tổng quan lịch học"
 }: {
   metrics: { label: string; count: number; icon: LucideIcon }[];
   loading: boolean;
+  ariaLabel?: string;
 }) {
   return (
-    <section aria-label="Tổng quan lịch học" className="schedule-summary">
+    <dl aria-label={ariaLabel} className="grid auto-cols-fr grid-flow-col divide-x bg-white">
       {metrics.map(({ label, count, icon: Icon }, index) => (
-        <article key={label} className={`overview-metric ${index === 0 ? "is-featured" : ""}`}>
-          <span
-            className={`hidden h-12 w-12 shrink-0 place-items-center rounded-2xl sm:grid ${index === 0 ? "bg-white/15 text-white" : index === 1 ? "bg-gold-100 text-gold-700" : "bg-slate-100 text-slate-600"}`}
-          >
-            <Icon aria-hidden="true" strokeWidth={1.6} className="h-[22px] w-[22px]" />
-          </span>
-          <div className="relative z-[1] min-w-0">
-            <p
-              className={`min-h-8 text-[11px] leading-4 sm:min-h-0 sm:text-xs ${index === 0 ? "text-white/85" : "text-muted-foreground"}`}
-            >
-              {label}
-            </p>
-            <p className="font-display mt-2 text-[28px] font-bold leading-none tracking-tight sm:text-[32px]">
-              {loading ? "—" : count.toLocaleString("vi-VN")}
-            </p>
-          </div>
-        </article>
+        <div key={label} className="grid min-w-0 grid-rows-[1fr_auto] px-3 py-3 sm:px-(--panel-inset) sm:py-4">
+          <dt className="flex items-start gap-2 text-xs font-medium text-slate-600">
+            <Icon
+              aria-hidden="true"
+              size={16}
+              strokeWidth={1.8}
+              className={`hidden shrink-0 sm:block ${iconColors[index % iconColors.length]}`}
+            />
+            {label}
+          </dt>
+          <dd className="mt-1.5 font-display text-[clamp(1.65rem,2.4vw,2rem)] leading-tight font-bold tracking-tight tabular-nums">
+            {loading ? "—" : count.toLocaleString("vi-VN")}
+          </dd>
+        </div>
       ))}
-    </section>
+    </dl>
   );
 }

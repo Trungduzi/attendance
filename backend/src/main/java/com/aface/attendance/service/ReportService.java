@@ -39,7 +39,7 @@ public class ReportService {
         var imageIds = recordIds.isEmpty() ? Set.<UUID>of() : new HashSet<>(imageRepo.findExistingIds(recordIds));
         var studentIds = new HashSet<>(records.keySet());
         // Closed reports use the saved roster, so later enrollment changes cannot rewrite history.
-        if ("OPEN".equals(session.getStatus())) {
+        if ("OPEN".equals(session.getStatus()) && !session.isRosterFrozen()) {
             enrollmentRepo.findByCourseClassId(session.getCourseClassId()).forEach(e -> studentIds.add(e.getStudentId()));
         }
         var students = studentRepo.findAllById(studentIds).stream().collect(Collectors.toMap(Student::getId, s -> s));

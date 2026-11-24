@@ -29,6 +29,8 @@ public class AttendanceSessionService {
     private final ReportService reports;
     private final AttendanceEventPublisher events;
     private final AttendancePolicyService policy;
+    private final UniversityService university;
+    private final AcademicTermRepository terms;
 
     @Transactional
     public Map<String, Object> create(UUID scheduleId) {
@@ -36,6 +38,7 @@ public class AttendanceSessionService {
         var schedule = scheduleRepo.findByIdForUpdate(scheduleId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lịch học"));
         access.requireClass(schedule.getCourseClassId());
+        university.requireCanOpen(schedule.getCourseClassId());
         var existing = sessionRepo.findByScheduleIdOrderByStartedAtDesc(scheduleId);
         if (!existing.isEmpty()) {
             var session = existing.stream().filter(s -> "OPEN".equals(s.getStatus())).findFirst().orElse(existing.getFirst());
@@ -78,6 +81,7 @@ public class AttendanceSessionService {
     public void autoOpen(UUID scheduleId) {
         var schedule = scheduleRepo.findByIdForUpdate(scheduleId).orElse(null);
         if (schedule == null || !policy.canAutoOpen(schedule, Instant.now()) || !sessionRepo.findByScheduleIdOrderByStartedAtDesc(scheduleId).isEmpty()) return;
+        if (!university.canAutoOpen(schedule.getCourseClassId())) return;
         var session = AttendanceSession.builder().id(UUID.randomUUID()).scheduleId(scheduleId)
                 .courseClassId(schedule.getCourseClassId()).status("OPEN").startedAt(Instant.now())
                 .autoCloseAt(AttendancePolicyService.end(schedule).plusSeconds(1800)).build();
@@ -103,12 +107,13 @@ public class AttendanceSessionService {
         var recorded = recordRepo.findBySessionId(sessionId).stream()
                 .map(AttendanceRecord::getStudentId).collect(Collectors.toSet());
         // Persist absences and close the session in one transaction.
-        var absent = enrollmentRepo.findByCourseClassId(session.getCourseClassId()).stream()
+        var absent = (session.isRosterFrozen() ? java.util.List.<com.aface.attendance.entity.Enrollment>of() : enrollmentRepo.findByCourseClassId(session.getCourseClassId())).stream()
                 .filter(e -> !recorded.contains(e.getStudentId()))
                 .map(e -> AttendanceRecord.builder().id(UUID.randomUUID()).sessionId(sessionId)
                         .studentId(e.getStudentId()).status("ABSENT").build()).toList();
         recordRepo.saveAll(absent);
         session.setStatus("CLOSED");
+        session.setRosterFrozen(true);
         session.setClosedAt(Instant.now());
         session.setQrTokenHash(null);
         session.setQrExpiresAt(null);
@@ -120,6 +125,7 @@ public class AttendanceSessionService {
     public Map<String, Object> reopen(UUID sessionId) {
         var session = lockedSession(sessionId);
         if (!"CLOSED".equals(session.getStatus())) throw new IllegalArgumentException("Phiên đang mở hoặc chưa được đóng xong");
+        university.requireCanOpen(session.getCourseClassId());
         var schedule = scheduleRepo.findByIdForUpdate(session.getScheduleId()).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lịch học"));
         var settings = policy.requireReopen(schedule, session);
         session.setStatus("OPEN");
@@ -178,7 +184,7 @@ public class AttendanceSessionService {
         var records = recordRepo.findBySessionId(session.getId());
         long present = records.stream().filter(r -> Set.of("PRESENT", "LATE").contains(r.getStatus())).count();
         var students = records.stream().map(AttendanceRecord::getStudentId).collect(Collectors.toSet());
-        if ("OPEN".equals(session.getStatus())) {
+        if ("OPEN".equals(session.getStatus()) && !session.isRosterFrozen()) {
             enrollmentRepo.findByCourseClassId(session.getCourseClassId()).forEach(e -> students.add(e.getStudentId()));
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -194,6 +200,9 @@ public class AttendanceSessionService {
         result.put("startTime", schedule.getStartTime());
         result.put("endTime", schedule.getEndTime());
         result.put("classCode", courseClass.getCode());
+        result.put("courseClassId", courseClass.getId());
+        var term = courseClass.getTermId() == null ? null : terms.findById(courseClass.getTermId()).orElse(null);
+        result.put("termLabel", term == null ? "Chưa phân kỳ" : term.getAcademicYear() + " · " + term.getName());
         result.put("courseCode", course == null ? null : course.getCode());
         result.put("courseName", course == null ? null : course.getName());
         result.put("roomName", room == null ? null : room.getName());
@@ -203,7 +212,7 @@ public class AttendanceSessionService {
         result.put("autoCloseAt", session.getAutoCloseAt());
         boolean attendanceAllowed = policy.attendanceAllowed(schedule, session);
         result.put("reopenCount", session.getReopenCount());
-        result.put("canReopen", "CLOSED".equals(session.getStatus()) && policy.canReopen(schedule, session));
+        result.put("canReopen", !courseClass.isArchived() && (term == null || !term.isClosed()) && "CLOSED".equals(session.getStatus()) && policy.canReopen(schedule, session));
         result.put("attendanceAllowed", attendanceAllowed);
         if (includeQr) {
             result.put("qrToken", attendanceAllowed ? session.getQrTokenHash() : null);

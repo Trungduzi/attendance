@@ -1,0 +1,12 @@
+{
+  "checks": [
+    "admin page renders without error",
+    "admin report layout 375",
+    "admin report layout 768",
+    "admin report layout 1024",
+    "admin report layout 1440",
+    "GV001 page renders without error",
+    "sv001 page renders without error"
+  ],
+  "errors": []
+}

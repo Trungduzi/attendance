@@ -5,6 +5,7 @@ import java.util.List;
 
 @Data
 public class TimetableImportConfirmRequest {
+    private java.util.UUID termId;
     private List<Row> rows;
 
     @Data

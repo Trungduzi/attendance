@@ -1,0 +1,428 @@
+[
+  {
+    "name": "admin initial width",
+    "pass": true
+  },
+  {
+    "name": "admin hover cursor",
+    "pass": true
+  },
+  {
+    "name": "admin hover accent",
+    "pass": true
+  },
+  {
+    "name": "admin live drag",
+    "pass": true,
+    "detail": 360
+  },
+  {
+    "name": "admin content follows",
+    "pass": true
+  },
+  {
+    "name": "admin no selection while dragging",
+    "pass": true
+  },
+  {
+    "name": "admin drag cleanup",
+    "pass": true
+  },
+  {
+    "name": "admin saves width",
+    "pass": true
+  },
+  {
+    "name": "admin restores width",
+    "pass": true
+  },
+  {
+    "name": "admin collapse remains 80px",
+    "pass": true
+  },
+  {
+    "name": "admin expand restores custom width",
+    "pass": true
+  },
+  {
+    "name": "admin escape cancels drag",
+    "pass": true
+  },
+  {
+    "name": "admin escape clears cursor",
+    "pass": true
+  },
+  {
+    "name": "admin min width",
+    "pass": true
+  },
+  {
+    "name": "admin minimum sidebar has no overflow",
+    "pass": true
+  },
+  {
+    "name": "admin max width",
+    "pass": true
+  },
+  {
+    "name": "admin keyboard step",
+    "pass": true
+  },
+  {
+    "name": "admin keyboard min",
+    "pass": true
+  },
+  {
+    "name": "admin keyboard max",
+    "pass": true
+  },
+  {
+    "name": "admin keyboard reset",
+    "pass": true
+  },
+  {
+    "name": "admin double click reset",
+    "pass": true
+  },
+  {
+    "name": "admin click alternative increases width",
+    "pass": true
+  },
+  {
+    "name": "admin click alternative decreases width",
+    "pass": true
+  },
+  {
+    "name": "admin drag expands collapsed rail",
+    "pass": true
+  },
+  {
+    "name": "admin expanded toggle after drag",
+    "pass": true
+  },
+  {
+    "name": "admin viewport limit",
+    "pass": true
+  },
+  {
+    "name": "admin no horizontal overflow",
+    "pass": true
+  },
+  {
+    "name": "admin viewport clamp keeps preference",
+    "pass": true
+  },
+  {
+    "name": "admin wider viewport restores preference",
+    "pass": true
+  },
+  {
+    "name": "admin blur clears dragging",
+    "pass": true
+  },
+  {
+    "name": "admin mobile hides desktop handle",
+    "pass": true
+  },
+  {
+    "name": "admin resize closes settings menu",
+    "pass": true
+  },
+  {
+    "name": "admin mobile drawer unchanged",
+    "pass": true
+  },
+  {
+    "name": "admin mobile no overflow",
+    "pass": true
+  },
+  {
+    "name": "admin runtime errors",
+    "pass": true,
+    "detail": []
+  },
+  {
+    "name": "teacher initial width",
+    "pass": true
+  },
+  {
+    "name": "teacher hover cursor",
+    "pass": true
+  },
+  {
+    "name": "teacher hover accent",
+    "pass": true
+  },
+  {
+    "name": "teacher live drag",
+    "pass": true,
+    "detail": 360
+  },
+  {
+    "name": "teacher content follows",
+    "pass": true
+  },
+  {
+    "name": "teacher no selection while dragging",
+    "pass": true
+  },
+  {
+    "name": "teacher drag cleanup",
+    "pass": true
+  },
+  {
+    "name": "teacher saves width",
+    "pass": true
+  },
+  {
+    "name": "teacher restores width",
+    "pass": true
+  },
+  {
+    "name": "teacher collapse remains 80px",
+    "pass": true
+  },
+  {
+    "name": "teacher expand restores custom width",
+    "pass": true
+  },
+  {
+    "name": "teacher escape cancels drag",
+    "pass": true
+  },
+  {
+    "name": "teacher escape clears cursor",
+    "pass": true
+  },
+  {
+    "name": "teacher min width",
+    "pass": true
+  },
+  {
+    "name": "teacher minimum sidebar has no overflow",
+    "pass": true
+  },
+  {
+    "name": "teacher max width",
+    "pass": true
+  },
+  {
+    "name": "teacher keyboard step",
+    "pass": true
+  },
+  {
+    "name": "teacher keyboard min",
+    "pass": true
+  },
+  {
+    "name": "teacher keyboard max",
+    "pass": true
+  },
+  {
+    "name": "teacher keyboard reset",
+    "pass": true
+  },
+  {
+    "name": "teacher double click reset",
+    "pass": true
+  },
+  {
+    "name": "teacher click alternative increases width",
+    "pass": true
+  },
+  {
+    "name": "teacher click alternative decreases width",
+    "pass": true
+  },
+  {
+    "name": "teacher drag expands collapsed rail",
+    "pass": true
+  },
+  {
+    "name": "teacher expanded toggle after drag",
+    "pass": true
+  },
+  {
+    "name": "teacher viewport limit",
+    "pass": true
+  },
+  {
+    "name": "teacher no horizontal overflow",
+    "pass": true
+  },
+  {
+    "name": "teacher viewport clamp keeps preference",
+    "pass": true
+  },
+  {
+    "name": "teacher wider viewport restores preference",
+    "pass": true
+  },
+  {
+    "name": "teacher blur clears dragging",
+    "pass": true
+  },
+  {
+    "name": "teacher mobile hides desktop handle",
+    "pass": true
+  },
+  {
+    "name": "teacher resize closes settings menu",
+    "pass": true
+  },
+  {
+    "name": "teacher mobile drawer unchanged",
+    "pass": true
+  },
+  {
+    "name": "teacher mobile no overflow",
+    "pass": true
+  },
+  {
+    "name": "teacher runtime errors",
+    "pass": true,
+    "detail": []
+  },
+  {
+    "name": "student initial width",
+    "pass": true
+  },
+  {
+    "name": "student hover cursor",
+    "pass": true
+  },
+  {
+    "name": "student hover accent",
+    "pass": true
+  },
+  {
+    "name": "student live drag",
+    "pass": true,
+    "detail": 360
+  },
+  {
+    "name": "student content follows",
+    "pass": true
+  },
+  {
+    "name": "student no selection while dragging",
+    "pass": true
+  },
+  {
+    "name": "student drag cleanup",
+    "pass": true
+  },
+  {
+    "name": "student saves width",
+    "pass": true
+  },
+  {
+    "name": "student restores width",
+    "pass": true
+  },
+  {
+    "name": "student collapse remains 80px",
+    "pass": true
+  },
+  {
+    "name": "student expand restores custom width",
+    "pass": true
+  },
+  {
+    "name": "student escape cancels drag",
+    "pass": true
+  },
+  {
+    "name": "student escape clears cursor",
+    "pass": true
+  },
+  {
+    "name": "student min width",
+    "pass": true
+  },
+  {
+    "name": "student minimum sidebar has no overflow",
+    "pass": true
+  },
+  {
+    "name": "student max width",
+    "pass": true
+  },
+  {
+    "name": "student keyboard step",
+    "pass": true
+  },
+  {
+    "name": "student keyboard min",
+    "pass": true
+  },
+  {
+    "name": "student keyboard max",
+    "pass": true
+  },
+  {
+    "name": "student keyboard reset",
+    "pass": true
+  },
+  {
+    "name": "student double click reset",
+    "pass": true
+  },
+  {
+    "name": "student click alternative increases width",
+    "pass": true
+  },
+  {
+    "name": "student click alternative decreases width",
+    "pass": true
+  },
+  {
+    "name": "student drag expands collapsed rail",
+    "pass": true
+  },
+  {
+    "name": "student expanded toggle after drag",
+    "pass": true
+  },
+  {
+    "name": "student viewport limit",
+    "pass": true
+  },
+  {
+    "name": "student no horizontal overflow",
+    "pass": true
+  },
+  {
+    "name": "student viewport clamp keeps preference",
+    "pass": true
+  },
+  {
+    "name": "student wider viewport restores preference",
+    "pass": true
+  },
+  {
+    "name": "student blur clears dragging",
+    "pass": true
+  },
+  {
+    "name": "student mobile hides desktop handle",
+    "pass": true
+  },
+  {
+    "name": "student resize closes settings menu",
+    "pass": true
+  },
+  {
+    "name": "student mobile drawer unchanged",
+    "pass": true
+  },
+  {
+    "name": "student mobile no overflow",
+    "pass": true
+  },
+  {
+    "name": "student runtime errors",
+    "pass": true,
+    "detail": []
+  }
+]

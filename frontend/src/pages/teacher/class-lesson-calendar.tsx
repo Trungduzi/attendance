@@ -46,10 +46,10 @@ export function ClassLessonCalendar({ lessons, creating, creatingId, onCreate }:
     setSelectedDate(firstLesson ?? calendarDateKey(next));
   };
 
-  return <section className="space-y-4" aria-label="Lịch các buổi học của lớp">
-    <div><h2 className="font-bold">Các buổi học</h2><p className="mt-1 text-sm text-slate-600">Chọn ngày có buổi học để xem thông tin và điểm danh.</p></div>
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <section className="min-w-0 workspace-panel p-3 sm:p-5" aria-label="Lịch theo tháng">
+  return <section className="workspace-panel" aria-label="Lịch các buổi học của lớp">
+    <div className="border-b px-4 py-4 sm:px-5"><h2 className="font-display text-base font-bold">Các buổi học</h2><p className="mt-1 text-sm text-slate-600">Chọn ngày có buổi học để xem thông tin và điểm danh.</p></div>
+    <div className="grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <section className="min-w-0 border-b p-3 sm:p-5 xl:border-b-0 xl:border-r" aria-label="Lịch theo tháng">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-bold capitalize" aria-live="polite">{month.toLocaleDateString("vi-VN", { month: "long", year: "numeric" })}</h3>
           <div className="flex items-center gap-1">
@@ -69,10 +69,10 @@ export function ClassLessonCalendar({ lessons, creating, creatingId, onCreate }:
         </div>
         <p className="mt-4 border-t pt-4 text-xs text-slate-600"><span aria-hidden="true" className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-brand-600" />Ngày có buổi học của lớp này.</p>
       </section>
-      <section className="min-w-0 space-y-4" aria-labelledby="class-selected-day">
-        <div className="flex items-start gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-800"><CalendarDays aria-hidden="true" className="h-5 w-5" /></span><div><h3 id="class-selected-day" className="font-bold">{selectedDate === today ? "Buổi học hôm nay" : `Buổi học ngày ${formatSchoolDate(selectedDate)}`}</h3><p className="text-sm text-slate-600">{formatSchoolDate(selectedDate)} · Giờ Việt Nam</p></div></div>
-        {selected.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center"><p className="font-semibold">Không có buổi học trong ngày này</p><p className="mt-1 text-sm text-slate-600">Chọn ngày có dấu chấm trên lịch để xem buổi học.</p></div> : selected.map((lesson) => <article key={lesson.id} className="workspace-panel p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3"><h4 className="font-bold text-brand-800">Tiết {lesson.startTiet}–{lesson.endTiet}</h4>{lesson.sessionStatus === "OPEN" && !lesson.attendanceAllowed ? <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">Hết thời gian · Chưa kết thúc</span> : lesson.sessionStatus ? <SessionBadge status={lesson.sessionStatus} /> : <span className="text-xs text-slate-500">Chưa có phiên điểm danh</span>}</div>
+      <section className="min-w-0 divide-y" aria-labelledby="class-selected-day">
+        <div className="flex items-center gap-3 px-4 py-4 sm:px-5"><CalendarDays aria-hidden="true" className="size-5 shrink-0 text-primary" /><div><h3 id="class-selected-day" className="font-bold">{selectedDate === today ? "Buổi học hôm nay" : `Buổi học ngày ${formatSchoolDate(selectedDate)}`}</h3><p className="text-sm text-slate-600">{formatSchoolDate(selectedDate)} · Giờ Việt Nam</p></div></div>
+        {selected.length === 0 ? <div className="px-4 py-8 text-center"><p className="font-semibold">Không có buổi học trong ngày này</p><p className="mt-1 text-sm text-slate-600">Chọn ngày có dấu chấm trên lịch để xem buổi học.</p></div> : selected.map((lesson) => <article key={lesson.id} className="px-4 py-4 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3"><h4 className="font-bold text-brand-800">Tiết {lesson.startTiet}–{lesson.endTiet}</h4>{lesson.sessionStatus === "OPEN" && !lesson.attendanceAllowed ? <span className="rounded-sm bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">Hết thời gian · Chưa kết thúc</span> : lesson.sessionStatus ? <SessionBadge status={lesson.sessionStatus} /> : <span className="text-xs text-slate-500">Chưa có phiên điểm danh</span>}</div>
           <p className="mt-3 text-sm text-slate-600">{lesson.startTime && lesson.endTime ? `${lesson.startTime.slice(0, 5)}–${lesson.endTime.slice(0, 5)} · ` : ""}<MapPin aria-hidden="true" className="inline h-4 w-4" /> {lesson.roomName || "Chưa có phòng"}</p>
           <div className="mt-5 border-t pt-4">{lesson.sessionId ? <Button asChild variant="outline" className="min-h-11 w-full"><Link to={lesson.sessionStatus === "CLOSED" ? `/teacher/reports?sessionId=${lesson.sessionId}` : `/teacher/session/${lesson.sessionId}`}><ClipboardList aria-hidden="true" />{lesson.sessionStatus === "CLOSED" ? "Xem kết quả" : "Xem phiên"}</Link></Button> : lesson.date === today ? <><Button className="min-h-11 w-full" disabled={creating || !lesson.canManualOpen} onClick={() => onCreate(lesson.id)}><QrCode aria-hidden="true" />{creating && creatingId === lesson.id ? "Đang mở…" : "Mở điểm danh"}</Button>{!lesson.canManualOpen && <p className="mt-2 text-xs text-slate-500">Hệ thống tự mở trước giờ học 30 phút; mở sớm cần được quản trị viên cho phép.</p>}</> : <p className="text-sm text-slate-500">{lesson.date < today ? "Buổi này chưa có kết quả điểm danh." : "Hệ thống tự mở trước giờ học 30 phút."}</p>}</div>
         </article>)}

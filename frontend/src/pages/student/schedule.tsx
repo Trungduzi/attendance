@@ -14,12 +14,21 @@ import {
 import { Link } from "react-router-dom";
 
 import { MonthCalendar } from "@/components/common/month-calendar";
+import { PortalHero } from "@/components/common/portal-hero";
 import { ScheduleSummary } from "@/components/common/schedule-summary";
 import { WeekStrip } from "@/components/common/week-strip";
 import { Button } from "@/components/ui/button";
 
-import { attendanceMessage, calendarDateKey, displayDate, todayInVietnam, useStudentSchedules } from "./student-data";
+import {
+  attendanceMessage,
+  calendarDateKey,
+  canAttend,
+  displayDate,
+  todayInVietnam,
+  useStudentSchedules
+} from "./student-data";
 import type { StudentSchedule } from "./student-data";
+import "./student.css";
 
 export default function StudentSchedulePage() {
   const today = todayInVietnam();
@@ -39,6 +48,7 @@ export default function StudentSchedulePage() {
   const eventCounts = useMemo(() => new Map([...grouped].map(([date, items]) => [date, items.length])), [grouped]);
   const selected = grouped.get(selectedDate) ?? [];
   const todayItems = grouped.get(today) ?? [];
+  const openLesson = todayItems.find(canAttend);
   const nextDate = [...grouped.keys()].filter((date) => date > selectedDate).sort()[0];
   const metrics = [
     { label: "Buổi học hôm nay", count: todayItems.length, icon: CalendarDays },
@@ -55,18 +65,35 @@ export default function StudentSchedulePage() {
     }
   ];
   return (
-    <div className="space-y-6">
-      <header className="page-heading flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="workspace-eyebrow">AFACE / MY CAMPUS</p>
-          <h1 className="text-3xl font-bold">Lịch học của bạn</h1>
-          <p className="mt-2 text-[13px] text-slate-500">Chủ động theo dõi lịch học, sẵn sàng cho mỗi buổi lên lớp.</p>
-        </div>
-        <Button variant="outline" disabled={schedules.isFetching} onClick={() => void schedules.refetch()}>
-          <RefreshCw aria-hidden="true" className={schedules.isFetching ? "animate-spin" : ""} />
-          Làm mới lịch
-        </Button>
-      </header>
+    <div className="workspace-page">
+      <div className="workspace-overview">
+        <PortalHero
+          eyebrow={displayDate(today)}
+          title="Lịch học của bạn"
+          description={
+            openLesson
+              ? `${openLesson.courseName || openLesson.courseCode || openLesson.classCode} đang mở điểm danh.`
+              : "Xem lịch lên lớp, phòng học và kết quả điểm danh của từng buổi."
+          }
+          actions={
+            <>
+              {openLesson && (
+                <Button asChild>
+                  <Link to={`/student/attend?scheduleId=${encodeURIComponent(openLesson.id)}`}>
+                    <QrCode aria-hidden="true" />
+                    Điểm danh ngay
+                  </Link>
+                </Button>
+              )}
+              <Button variant="outline" disabled={schedules.isFetching} onClick={() => void schedules.refetch()}>
+                <RefreshCw aria-hidden="true" className={schedules.isFetching ? "animate-spin" : ""} />
+                Làm mới lịch
+              </Button>
+            </>
+          }
+        />
+        <ScheduleSummary metrics={metrics} loading={schedules.isPending || schedules.isError} />
+      </div>
       {schedules.isError && (
         <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           Không tải được lịch học.{" "}
@@ -75,22 +102,22 @@ export default function StudentSchedulePage() {
           </button>
         </div>
       )}
-      <ScheduleSummary metrics={metrics} loading={schedules.isPending || schedules.isError} />
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="workspace-columns">
         <section aria-labelledby="student-selected-day" className="workspace-panel">
           <div className="workspace-panel-heading flex-wrap">
             <div className="flex items-center gap-3">
-              <span className="font-display grid h-12 w-12 place-items-center rounded-2xl bg-gold-100 text-xl font-bold text-gold-700">
-                {selectedDate.slice(-2)}
+              <span className="student-date-tile" aria-hidden="true">
+                <small>THG {Number(selectedDate.slice(5, 7))}</small>
+                <strong>{selectedDate.slice(-2)}</strong>
               </span>
               <div>
-                <h2 id="student-selected-day" className="text-sm font-semibold">
+                <h2 id="student-selected-day" className="font-display text-base font-bold">
                   {selectedDate === today ? "Buổi học hôm nay" : "Lịch học trong ngày"}
                 </h2>
                 <p className="mt-1 text-xs capitalize text-slate-500">{displayDate(selectedDate)}</p>
               </div>
             </div>
-            <span className="rounded-md bg-slate-50 px-2.5 py-1.5 text-xs text-slate-500">
+            <span className="text-xs font-medium text-muted-foreground">
               {schedules.isPending || schedules.isError ? "—" : selected.length} buổi học
             </span>
           </div>
@@ -107,9 +134,7 @@ export default function StudentSchedulePage() {
             </p>
           ) : !schedules.isError && selected.length === 0 ? (
             <div className="px-6 py-12 text-center">
-              <span className="mx-auto grid h-16 w-16 place-items-center rounded-[22px] bg-gold-50 text-gold-700">
-                <CalendarDays aria-hidden="true" strokeWidth={1.3} className="h-7 w-7" />
-              </span>
+              <CalendarDays aria-hidden="true" strokeWidth={1.5} className="mx-auto size-7 text-gold-700" />
               <h3 className="mt-4 text-sm font-semibold">Không có buổi học trong ngày này</h3>
               <p className="mt-2 text-xs text-slate-500">Chọn ngày có dấu chấm trên lịch để xem các lớp.</p>
               {nextDate && (
@@ -138,14 +163,14 @@ export default function StudentSchedulePage() {
                         {item.endTime?.slice(0, 5) || `T${item.endTiet}`}
                       </p>
                     </div>
-                    <div className="agenda-detail">
+                    <div className="agenda-detail student-agenda-detail">
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <span className="inline-flex items-center gap-1.5 rounded-md bg-brand-50 px-2.5 py-1.5 text-xs font-medium text-primary">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
                           <Clock3 aria-hidden="true" className="h-3.5 w-3.5" />
                           Tiết {item.startTiet}–{item.endTiet}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-[11px] font-medium ${present ? "bg-emerald-50 text-emerald-700" : item.attendanceStatus === "RETRY" ? "bg-amber-50 text-amber-700" : "bg-slate-50 text-slate-500"}`}
+                          className={`inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium ${present || canAttend(item) ? "bg-emerald-50 text-emerald-800" : item.attendanceStatus === "RETRY" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}
                         >
                           {present && <CheckCircle2 aria-hidden="true" className="h-3 w-3" />}
                           {attendanceMessage(item)}
@@ -177,7 +202,9 @@ export default function StudentSchedulePage() {
                                 ? "Điểm danh lại buổi này"
                                 : present
                                   ? "Xem kết quả điểm danh"
-                                  : "Xem điểm danh buổi này"}
+                                  : canAttend(item)
+                                    ? "Điểm danh ngay"
+                                    : "Xem trạng thái"}
                               <ArrowRight aria-hidden="true" />
                             </Link>
                           </Button>
@@ -190,7 +217,7 @@ export default function StudentSchedulePage() {
             </div>
           )}
         </section>
-        <aside className="space-y-4">
+        <aside className="min-w-0">
           <MonthCalendar
             month={month}
             selectedDate={selectedDate}
@@ -198,20 +225,20 @@ export default function StudentSchedulePage() {
             eventCounts={eventCounts}
             onMonthChange={setMonth}
             onSelect={setSelectedDate}
+            footer={
+              <Link
+                to="/student/face-enroll"
+                className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-brand-50 sm:px-5"
+              >
+                <ScanFace aria-hidden="true" className="size-5 shrink-0 text-primary" />
+                <div className="flex-1">
+                  <p className="text-sm font-semibold">Hồ sơ khuôn mặt</p>
+                  <p className="mt-1 text-xs text-slate-500">Kiểm tra trước khi điểm danh</p>
+                </div>
+                <ArrowRight aria-hidden="true" className="h-4 w-4 text-slate-500" />
+              </Link>
+            }
           />
-          <Link
-            to="/student/face-enroll"
-            className="workspace-quicklink flex items-center gap-3 rounded-[20px] border border-gold-400/30 bg-gold-100/60 p-5"
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/75 text-gold-700">
-              <ScanFace aria-hidden="true" className="h-5 w-5" />
-            </span>
-            <div className="flex-1">
-              <p className="text-xs font-semibold">Hồ sơ khuôn mặt</p>
-              <p className="mt-1 text-xs text-slate-500">Kiểm tra trước khi điểm danh</p>
-            </div>
-            <ArrowRight aria-hidden="true" className="h-4 w-4 text-slate-500" />
-          </Link>
         </aside>
       </div>
     </div>

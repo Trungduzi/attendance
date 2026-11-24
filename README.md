@@ -2,6 +2,8 @@
 
 Monorepo gồm 3 repo: `frontend` (React+Vite), `backend` (Spring Boot 3.3 + Java 21), `ai-service` (FastAPI + InsightFace buffalo_l).
 
+Quản lý năm học, học kỳ, lớp học lại và giám sát điểm danh: [hướng dẫn mô hình đại học](docs/university-management.md).
+
 ## 1. Yêu cầu
 
 | Thành phần                              | Phiên bản                                   |
@@ -96,6 +98,12 @@ cd frontend
 npm ci
 npm run dev  # -> http://localhost:3000 (VITE_PORT trong .env)
 ```
+
+Frontend local mặc định gọi `/api` và `/ws` trên cùng địa chỉ đang mở, qua proxy Vite
+tới backend `127.0.0.1:8080`. Vì vậy dùng `localhost:3000` hoặc `127.0.0.1:3000`
+đều giữ được cookie đăng nhập. Nếu backend chạy cổng khác, copy
+`frontend/.env.example` thành `frontend/.env.local`, sửa `API_PROXY_TARGET` rồi
+khởi động lại Vite. File `.env` ở gốc vẫn dùng cho Docker Compose.
 
 ## 5. Thứ tự khởi động & Healthcheck
 

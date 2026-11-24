@@ -60,7 +60,7 @@ public class AttendanceService {
         UUID studentId = getCurrentStudentId();
         if (studentId == null) throw new IllegalArgumentException("Không xác định được sinh viên");
         var student = studentRepo.findById(studentId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sinh viên"));
-        if (!enrollmentRepo.existsByStudentIdAndCourseClassId(student.getId(), session.getCourseClassId())) {
+        if (session.isRosterFrozen() ? !recordRepo.existsBySessionIdAndStudentId(sessionId, student.getId()) : !enrollmentRepo.existsByStudentIdAndCourseClassId(student.getId(), session.getCourseClassId())) {
             throw new IllegalArgumentException("Bạn không thuộc lớp học phần này, không thể điểm danh");
         }
         var previous = recordRepo.findBySessionIdAndStudentId(sessionId, student.getId()).orElse(null);

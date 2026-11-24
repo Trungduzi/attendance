@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/common/page-sections";
 import {
   Dialog,
   DialogContent,
@@ -108,18 +109,14 @@ export default function TeacherSessionPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <Button asChild variant="ghost" className="min-h-11 px-0 hover:bg-transparent hover:text-brand-700">
+    <div className="workspace-page">
+      <PageHeader title="Điểm danh buổi học" description="Quản lý mã QR và theo dõi kết quả của sinh viên." actions={<>
+      <Button asChild variant="outline">
         <Link to="/teacher">
           <ArrowLeft aria-hidden="true" />
           Lịch giảng dạy
         </Link>
       </Button>
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-[28px] font-bold">Điểm danh buổi học</h1>
-          <p className="mt-2 text-sm text-slate-600">Cho sinh viên quét mã và theo dõi kết quả ngay bên dưới.</p>
-        </div>
         <Button
           variant="outline"
           className="min-h-11"
@@ -129,7 +126,7 @@ export default function TeacherSessionPage() {
           <RefreshCw aria-hidden="true" />
           {detail.isFetching ? "Đang cập nhật…" : "Cập nhật danh sách"}
         </Button>
-      </div>
+      </>} />
       {detail.isPending && (
         <p role="status" className="workspace-panel p-8 text-center text-slate-600">
           Đang tải buổi điểm danh…
@@ -138,11 +135,13 @@ export default function TeacherSessionPage() {
       {detail.isError && <ErrorNotice error={detail.error} retry={() => void detail.refetch()} />}
       {session && (
         <>
-          <section className="workspace-panel p-5">
+          <section className="workspace-panel">
+            <div className="px-4 py-4 sm:px-5">
             <SessionHeading session={session} />
+            </div>
+            <AttendanceStats records={records} closed={Boolean(closed)} embedded />
           </section>
-          <AttendanceStats records={records} closed={Boolean(closed)} />
-          <div className="grid items-start gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(260px,0.48fr)_minmax(0,1fr)]">
             <section className="min-w-0 workspace-panel p-5">
               {closed ? (
                 <div className="space-y-4 text-center">
@@ -172,7 +171,7 @@ export default function TeacherSessionPage() {
                   <h2 className="text-center font-bold">Mã điểm danh của buổi học</h2>
                   <p className="mt-1 text-center text-sm text-slate-600">Mã tự thay mới khi hết hạn.</p>
                   {session.autoCloseAt && <p className="mt-2 text-center text-sm text-slate-700">Tự đóng lúc {new Date(session.autoCloseAt).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" })} (giờ Việt Nam)</p>}
-                  <div className="my-5 flex aspect-square items-center justify-center rounded-xl border border-slate-100 bg-white p-3">
+                  <div className="mx-auto my-4 flex aspect-square w-full max-w-80 items-center justify-center border border-slate-200 bg-white p-3">
                     {session.qrToken && timeLeft > 0 && !detail.isError && !finish.isPending ? (
                       <QRCodeSVG
                         value={session.qrToken}
@@ -255,7 +254,7 @@ export default function TeacherSessionPage() {
           if (!finish.isPending) setConfirmClose(open);
         }}
       >
-        <DialogContent className="max-w-[calc(100%_-_2rem)] rounded-2xl sm:max-w-lg">
+        <DialogContent className="max-w-[calc(100%_-_2rem)] sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Kết thúc buổi điểm danh?</DialogTitle>
             <DialogDescription>

@@ -56,6 +56,15 @@ class ReportServiceTest {
         assertNull(rows.getFirst().get("faceConfidence"));
     }
 
+    @Test void reopenedReportUsesOriginalRosterAfterEnrollmentChanges() {
+        stubSession(); session.setRosterFrozen(true);
+        when(recordRepo.findBySessionId(sessionId)).thenReturn(List.of(AttendanceRecord.builder().id(UUID.randomUUID()).studentId(student.getId()).sessionId(sessionId).status("ABSENT").build()));
+        when(studentRepo.findAllById(any())).thenReturn(List.of(student));
+        var rows=service.getRecords(sessionId);
+        assertEquals(1,rows.size()); assertEquals("PENDING",rows.getFirst().get("status"));
+        verifyNoInteractions(enrollmentRepo);
+    }
+
     @Test void closedReportUsesSavedRosterAndDoesNotInventCheckInTimesForAbsences() {
         stubSession();
         session.setStatus("CLOSED");

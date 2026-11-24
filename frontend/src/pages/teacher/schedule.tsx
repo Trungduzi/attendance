@@ -1,10 +1,22 @@
 import { useMemo, useState } from "react";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CalendarDays, ClipboardList, Clock3, MapPin, QrCode } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  Clock3,
+  MapPin,
+  QrCode
+} from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { MonthCalendar } from "@/components/common/month-calendar";
+import { PortalHero } from "@/components/common/portal-hero";
 import { ScheduleSummary } from "@/components/common/schedule-summary";
 import { WeekStrip } from "@/components/common/week-strip";
 import { Button } from "@/components/ui/button";
@@ -49,48 +61,63 @@ export default function TeacherSchedulePage() {
   const nextDate = [...grouped.keys()].filter((date) => date > selectedDate).sort()[0];
   const metrics = [
     { label: "Buổi dạy hôm nay", count: todayItems.length, icon: CalendarDays },
-    { label: "Đang điểm danh", count: todayItems.filter((s) => s.sessionStatus === "OPEN").length, icon: QrCode },
+    { label: "Phiên đang mở", count: todayItems.filter((s) => s.sessionStatus === "OPEN").length, icon: QrCode },
     {
-      label: "Buổi dạy trong tháng",
+      label: `Buổi dạy tháng ${month.getMonth() + 1}`,
       count: schedules.data?.filter((s) => s.date.startsWith(calendarDateKey(month).slice(0, 7))).length ?? 0,
-      icon: ClipboardList
+      icon: CalendarRange
     }
   ];
+  const changeWeek = (offset: number) => {
+    const date = new Date(`${selectedDate}T12:00:00`);
+    date.setDate(date.getDate() + 7 * offset);
+    setSelectedDate(calendarDateKey(date));
+    setMonth(date);
+  };
   return (
-    <div className="space-y-6">
-      <header className="page-heading flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="workspace-eyebrow">AFACE / TEACHING SPACE</p>
-          <h1 className="text-3xl font-bold">Lịch giảng dạy</h1>
-          <p className="mt-2 text-[13px] text-slate-500">Theo dõi lịch dạy và quản lý điểm danh theo từng buổi học.</p>
-        </div>
-        <Button asChild variant="outline">
-          <Link to="/teacher/reports">
-            <ClipboardList aria-hidden="true" />
-            Kết quả điểm danh
-          </Link>
-        </Button>
-      </header>
+    <div className="workspace-page">
+      <div className="workspace-overview">
+        <PortalHero
+          title="Lịch giảng dạy"
+          eyebrow={new Date(`${today}T12:00:00`).toLocaleDateString("vi-VN", { dateStyle: "full" })}
+          description="Tra lịch dạy, mở điểm danh và xem kết quả từng buổi học."
+          actions={
+            <Button asChild variant="outline">
+              <Link to="/teacher/reports">
+                <ClipboardList aria-hidden="true" />
+                Kết quả điểm danh
+              </Link>
+            </Button>
+          }
+        />
+        <ScheduleSummary
+          metrics={metrics}
+          loading={schedules.isPending || schedules.isError}
+          ariaLabel="Tổng quan giảng dạy"
+        />
+      </div>
       {schedules.isError && <ErrorNotice error={schedules.error} retry={() => void schedules.refetch()} />}
       {create.isError && <ErrorNotice error={create.error} />}
-      <ScheduleSummary metrics={metrics} loading={schedules.isPending || schedules.isError} />
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="workspace-columns">
         <section aria-labelledby="selected-day" className="workspace-panel">
           <div className="workspace-panel-heading flex-wrap">
-            <div className="flex items-center gap-3">
-              <span className="font-display grid h-12 w-12 place-items-center rounded-2xl bg-gold-100 text-xl font-bold text-gold-700">
-                {selectedDate.slice(-2)}
-              </span>
-              <div>
-                <h2 id="selected-day" className="text-sm font-semibold">
-                  {selectedDate === today ? "Buổi dạy hôm nay" : "Lịch dạy trong ngày"}
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">{formatSchoolDate(selectedDate)} · Giờ Việt Nam</p>
-              </div>
+            <div>
+              <h2 id="selected-day" className="font-display text-lg font-bold tracking-tight">
+                {selectedDate === today ? "Lịch dạy hôm nay" : "Lịch dạy trong ngày"}
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {formatSchoolDate(selectedDate)} · {schedules.isPending || schedules.isError ? "—" : selected.length}{" "}
+                buổi học<span className="sr-only sm:not-sr-only"> · Giờ Việt Nam</span>
+              </p>
             </div>
-            <span className="rounded-md bg-slate-50 px-2.5 py-1.5 text-xs text-slate-500">
-              {schedules.isPending || schedules.isError ? "—" : selected.length} buổi học
-            </span>
+            <div className="flex divide-x rounded-lg border bg-white [&>button:first-child]:rounded-r-none [&>button:last-child]:rounded-l-none">
+              <Button size="icon" variant="ghost" aria-label="Tuần trước" onClick={() => changeWeek(-1)}>
+                <ChevronLeft aria-hidden="true" />
+              </Button>
+              <Button size="icon" variant="ghost" aria-label="Tuần sau" onClick={() => changeWeek(1)}>
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </div>
           </div>
           <WeekStrip
             selectedDate={selectedDate}
@@ -104,12 +131,16 @@ export default function TeacherSchedulePage() {
               Đang tải lịch giảng dạy…
             </p>
           ) : !schedules.isError && selected.length === 0 ? (
-            <div className="px-6 py-12 text-center">
-              <span className="mx-auto grid h-16 w-16 place-items-center rounded-[22px] bg-gold-50 text-gold-700">
-                <CalendarDays aria-hidden="true" strokeWidth={1.3} className="h-7 w-7" />
-              </span>
-              <h3 className="mt-4 text-sm font-semibold">Không có buổi dạy trong ngày này</h3>
-              <p className="mt-2 text-xs text-slate-500">Chọn ngày có dấu chấm trên lịch để xem buổi học.</p>
+            <div className="px-4 py-8 text-center sm:py-10">
+              <CalendarRange aria-hidden="true" strokeWidth={1.5} className="mx-auto size-6 text-muted-foreground" />
+              <h3 className="mt-4 font-display font-bold">
+                {grouped.size ? "Không có buổi dạy trong ngày này" : "Chưa có lịch giảng dạy"}
+              </h3>
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                {grouped.size
+                  ? "Chọn ngày có dấu chấm trên lịch để xem buổi học."
+                  : "Lịch sẽ xuất hiện khi phòng Đào tạo phân công buổi dạy."}
+              </p>
               {nextDate && (
                 <Button
                   variant="outline"
@@ -159,13 +190,13 @@ export default function TeacherSchedulePage() {
                       {item.classCode}
                       {item.courseCode ? ` · ${item.courseCode}` : ""}
                     </p>
-                    <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500">
+                    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500">
                       <span className="flex items-center gap-1.5">
                         <MapPin aria-hidden="true" className="h-3.5 w-3.5 text-slate-500" />
                         {item.roomName || "Chưa có phòng"}
                       </span>
                     </div>
-                    <div className="mt-5 flex flex-col items-start gap-2 border-t pt-4">
+                    <div className="mt-4 flex flex-col items-start gap-2">
                       {item.sessionId ? (
                         <Button asChild variant={item.sessionStatus === "CLOSED" ? "outline" : "default"}>
                           <Link
@@ -202,7 +233,7 @@ export default function TeacherSchedulePage() {
             </div>
           )}
         </section>
-        <aside className="space-y-4">
+        <aside className="min-w-0">
           <MonthCalendar
             month={month}
             selectedDate={selectedDate}
@@ -210,20 +241,17 @@ export default function TeacherSchedulePage() {
             eventCounts={eventCounts}
             onMonthChange={setMonth}
             onSelect={setSelectedDate}
+            footer={
+              <Link to="/teacher/classes" className="workspace-quicklink flex items-center gap-3 px-4 py-3">
+                <BookOpen aria-hidden="true" className="size-5 shrink-0 text-primary" />
+                <div className="flex-1">
+                  <p className="text-sm font-semibold">Lớp học phần của bạn</p>
+                  <p className="mt-1 text-xs text-slate-500">Danh sách lớp và sinh viên</p>
+                </div>
+                <ArrowRight aria-hidden="true" className="h-4 w-4 text-slate-500" />
+              </Link>
+            }
           />
-          <Link
-            to="/teacher/classes"
-            className="workspace-quicklink flex items-center gap-3 rounded-[20px] border border-gold-400/30 bg-gold-100/60 p-5"
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/75 text-gold-700">
-              <ClipboardList aria-hidden="true" className="h-5 w-5" />
-            </span>
-            <div className="flex-1">
-              <p className="text-xs font-semibold">Lớp học phần của bạn</p>
-              <p className="mt-1 text-xs text-slate-500">Danh sách lớp và sinh viên</p>
-            </div>
-            <ArrowRight aria-hidden="true" className="h-4 w-4 text-slate-500" />
-          </Link>
         </aside>
       </div>
     </div>

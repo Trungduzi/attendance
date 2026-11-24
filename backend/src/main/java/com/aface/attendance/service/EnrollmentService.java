@@ -18,9 +18,12 @@ public class EnrollmentService {
     private final EnrollmentRepository enrollmentRepo;
     private final StudentRepository studentRepo;
     private final CourseClassRepository classRepo;
+    private final UniversityService university;
 
     @Transactional
     public Map<String, Object> sync(EnrollmentSyncRequest req) {
+        university.requireTerm(req.getTermId());
+        if (req.getRows() == null || req.getRows().isEmpty() || req.getRows().size() > 10000) throw new IllegalArgumentException("File đăng ký cần từ 1 đến 10.000 dòng");
         int created = 0, skipped = 0;
         List<Map<String, Object>> details = new ArrayList<>();
         for (var row : req.getRows()) {
@@ -37,7 +40,7 @@ public class EnrollmentService {
                 skipped++;
                 continue;
             }
-            var classOpt = classRepo.findByCode(lopHP);
+            var classOpt = classRepo.findByCodeAndTermId(lopHP, req.getTermId());
             if (classOpt.isEmpty()) {
                 details.add(Map.of("mssv", mssv, "lopHP", lopHP, "status", "fail", "error", "Không tìm thấy lớp " + lopHP));
                 skipped++;
@@ -50,7 +53,7 @@ public class EnrollmentService {
                 skipped++;
                 continue;
             }
-            enrollmentRepo.save(Enrollment.builder().studentId(student.getId()).courseClassId(cc.getId()).build());
+            university.enroll(cc.getId(), new UniversityService.EnrollmentInput(List.of(mssv), req.getStudyType()));
             details.add(Map.of("mssv", mssv, "lopHP", lopHP, "status", "ok"));
             created++;
         }
