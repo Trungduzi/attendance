@@ -29,6 +29,7 @@ public class AttendanceSession {
     private Instant autoCloseAt;
     @Column(name = "reopen_count", nullable = false)
     private int reopenCount;
+    private boolean rosterFrozen;
     @Column(name = "reopened_at")
     private Instant reopenedAt;
     @Column(name = "created_by")

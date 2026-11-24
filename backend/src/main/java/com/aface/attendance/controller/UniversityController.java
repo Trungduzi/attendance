@@ -1,0 +1,36 @@
+package com.aface.attendance.controller;
+
+import com.aface.attendance.dto.response.ApiResponse;
+import com.aface.attendance.repository.AcademicTermRepository;
+import com.aface.attendance.service.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.*;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import java.util.*;
+
+@RestController @RequestMapping("/api/admin/academic") @RequiredArgsConstructor
+@PreAuthorize("hasRole('ADMIN')")
+public class UniversityController {
+    private final UniversityService service;
+    private final UniversityQueryService queries;
+    private final AcademicTermRepository terms;
+    private final AttendanceReconciliationService reconciliation;
+    @GetMapping("/terms") public Object terms() { return ApiResponse.success(terms.findAllByOrderByStartDateDescNameAsc()); }
+    @PostMapping("/terms") public Object createTerm(@RequestBody UniversityService.TermInput input) { return ApiResponse.success(service.createTerm(input)); }
+    @PutMapping("/terms/{id}") public Object updateTerm(@PathVariable UUID id,@RequestBody UniversityService.TermInput input) { return ApiResponse.success(service.updateTerm(id,input)); }
+    public record ClosedInput(boolean closed) {}
+    @PatchMapping("/terms/{id}") public Object close(@PathVariable UUID id,@RequestBody ClosedInput input) { return ApiResponse.success(service.closeTerm(id,input.closed())); }
+    @GetMapping("/lookups") public Object lookups() { return ApiResponse.success(queries.lookups()); }
+    @GetMapping("/administrative-classes") public Object groups(@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="") String cohort,@RequestParam(defaultValue="0") int page) { return ApiResponse.success(queries.administrativeClasses(q,cohort,page)); }
+    @GetMapping("/classes") public Object classes(@RequestParam(required=false) String year,@RequestParam(required=false) String termId,@RequestParam(required=false) String q,@RequestParam(required=false) String teacherId,@RequestParam(required=false) String cohort,@RequestParam(required=false) String state,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="25") int size) { return ApiResponse.success(queries.classes(year,termId,q,teacherId,cohort,state,page,size)); }
+    @PostMapping("/classes") public Object createClass(@RequestBody UniversityService.ClassInput input) { return ApiResponse.success(service.saveClass(null,input)); }
+    @PutMapping("/classes/{id}") public Object updateClass(@PathVariable UUID id,@RequestBody UniversityService.ClassInput input) { return ApiResponse.success(service.saveClass(id,input)); }
+    @GetMapping("/classes/{id}") public Object detail(@PathVariable UUID id,@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size) { return ApiResponse.success(queries.detail(id,q,page,size)); }
+    @PostMapping("/classes/{id}/enrollments") public Object enroll(@PathVariable UUID id,@RequestBody UniversityService.EnrollmentInput input) { return ApiResponse.success(service.enroll(id,input)); }
+    public record ReasonInput(String reason) {}
+    @PatchMapping("/classes/{id}/enrollments/{studentId}/withdraw") public Object withdraw(@PathVariable UUID id,@PathVariable UUID studentId,@RequestBody ReasonInput input) { service.withdraw(id,studentId,input.reason()); return ApiResponse.success(null); }
+    @GetMapping("/classes/{id}/audit") public Object audit(@PathVariable UUID id) { return ApiResponse.success(queries.audit(id)); }
+    @PostMapping("/classes/{id}/schedules/{scheduleId}/reconcile") public Object reconcile(@PathVariable UUID id,@PathVariable UUID scheduleId,@RequestBody AttendanceReconciliationService.Input input) { return ApiResponse.success(Map.of("sessionId",reconciliation.reconcile(id,scheduleId,input))); }
+    @GetMapping("/classes/{id}/export") public ResponseEntity<byte[]> export(@PathVariable UUID id) { return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=class-attendance.xlsx").contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).body(queries.export(id)); }
+}

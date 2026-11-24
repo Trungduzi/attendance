@@ -165,8 +165,8 @@ function DirectoryDetailForm() {
           <span
             className={
               data?.enabled === false
-                ? "rounded-full bg-rose-100 px-3 py-1.5 text-sm font-bold text-rose-800"
-                : "rounded-full bg-emerald-100 px-3 py-1.5 text-sm font-bold text-emerald-800"
+                ? "rounded-sm bg-rose-100 px-3 py-1.5 text-sm font-bold text-rose-800"
+                : "rounded-sm bg-emerald-100 px-3 py-1.5 text-sm font-bold text-emerald-800"
             }
           >
             {data?.enabled === false ? "Đã khóa" : "Đang hoạt động"}

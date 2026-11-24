@@ -9,6 +9,15 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIntegrity(org.springframework.dao.DataIntegrityViolationException ex) {
+        return ResponseEntity.status(409).body(ApiResponse.error(409, "Dữ liệu trùng mã hoặc đã được sử dụng trong lịch sử điểm danh. Kiểm tra học kỳ, mã lớp; dùng khóa/lưu trữ thay cho xóa dữ liệu đã phát sinh."));
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccess(org.springframework.security.access.AccessDeniedException ex) {
+        return ResponseEntity.status(403).body(ApiResponse.error(403, "Bạn không có quyền thực hiện thao tác này"));
+    }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<Void>> handleIllegal(IllegalArgumentException ex) {

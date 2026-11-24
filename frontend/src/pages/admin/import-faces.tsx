@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/common/page-sections";
 import { useState } from "react";
 
 import { Archive, CheckCircle2, FileArchive, Upload } from "lucide-react";
@@ -30,7 +31,7 @@ export default function ImportFacesPage() {
   };
 
   return <div className="min-w-0">
-    <div className="mb-7"><h1 className="mt-1 text-[28px] font-bold text-slate-950">Nhập hồ sơ khuôn mặt hàng loạt</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Tải một file ZIP để tạo hoặc thay thế hồ sơ khuôn mặt cho toàn bộ sinh viên trong một lần.</p></div>
+    <PageHeader title="Nhập hồ sơ khuôn mặt hàng loạt" description="Tải tệp ZIP chứa ảnh sinh viên để tạo mới hoặc thay thế hồ sơ khuôn mặt." />
     <section className="workspace-panel p-5 shadow-sm sm:p-7">
       <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
         <div><h2 className="text-lg font-semibold text-slate-950">Chuẩn bị file ZIP</h2><ol className="mt-3 space-y-2 text-sm leading-6 text-slate-600"><li><strong className="text-slate-800">1.</strong> Mỗi ảnh là một sinh viên, đặt tên đúng theo MSSV.</li><li><strong className="text-slate-800">2.</strong> Ví dụ: <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-800">22110001.jpg</code>, <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-800">22110002.png</code>.</li><li><strong className="text-slate-800">3.</strong> Nén toàn bộ ảnh thành một file <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-800">ho_so_khuon_mat.zip</code> rồi tải lên.</li></ol><p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">Mỗi ảnh phải có đúng một khuôn mặt rõ nét. Hệ thống sẽ thay embedding cũ nếu MSSV đã có hồ sơ.</p></div>

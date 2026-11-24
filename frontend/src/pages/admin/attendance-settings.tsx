@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
-import { Clock3, Save } from "lucide-react";
+import { Save } from "lucide-react";
 
 import { FormActions, FormSection, PageHeader } from "@/components/common/page-sections";
 import { Button } from "@/components/ui/button";
@@ -86,7 +86,7 @@ export default function AttendanceSettingsPage() {
     </label>
   );
   const toggle = (key: "manualOpenEnabled" | "reopenEnabled", label: string) => (
-    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 rounded-lg border bg-slate-50/60 px-4 py-3">
+    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 border-b pb-3">
       <span className="text-[13px] font-medium text-slate-700">{label}</span>
       <span className="relative inline-flex shrink-0 items-center">
         <input
@@ -103,25 +103,18 @@ export default function AttendanceSettingsPage() {
     </label>
   );
   return (
-    <div>
+    <div className="workspace-page">
       <PageHeader
         title="Cấu hình điểm danh"
-        description="Thiết lập thời gian mở phiên và quyền điểm danh cho toàn bộ giảng viên."
+        description="Thiết lập quyền mở phiên cho toàn bộ giảng viên. Với ca đã có khung giờ, hệ thống tự mở điểm danh trước giờ học 30 phút và đóng sau khi kết thúc ca 30 phút."
       />
-      <div className="mb-6 flex items-start gap-3 rounded-lg border bg-white px-5 py-4">
-        <Clock3 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-        <p className="text-xs leading-6 text-slate-500">
-          Hệ thống tự mở trước giờ học 30 phút và tự đóng sau giờ kết thúc ca 30 phút. Mỗi ca cần có khung giờ trong
-          thời khóa biểu.
-        </p>
-      </div>
       {error && (
-        <p role="alert" className="mb-5 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+        <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           {error}
         </p>
       )}
       {message && (
-        <p role="status" className="mb-5 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">
+        <p role="status" className="rounded-md bg-emerald-50 p-4 text-sm text-emerald-800">
           {message}
         </p>
       )}
@@ -136,7 +129,7 @@ export default function AttendanceSettingsPage() {
             event.preventDefault();
             void save();
           }}
-          className="space-y-5"
+          className="workspace-panel [&>section]:rounded-none [&>section]:border-0 [&>section]:shadow-none [&>section+section]:border-t"
         >
           <FormSection
             title="Giảng viên chủ động mở phiên"
@@ -186,15 +179,13 @@ export default function AttendanceSettingsPage() {
               {numberField("maxReopens", "Số lần mở lại tối đa", 1, 100, "lần", "Giới hạn riêng cho từng ca học")}
             </fieldset>
           </FormSection>
-          <div className="overflow-hidden workspace-panel">
-            <FormActions>
-              <span className="mr-auto text-xs text-slate-500">Thay đổi áp dụng cho toàn hệ thống.</span>
-              <Button type="submit" disabled={saving}>
-                <Save aria-hidden="true" />
-                {saving ? "Đang lưu…" : "Lưu cấu hình"}
-              </Button>
-            </FormActions>
-          </div>
+          <FormActions>
+            <span className="mr-auto text-xs text-slate-500">Thay đổi áp dụng cho toàn hệ thống.</span>
+            <Button type="submit" disabled={saving}>
+              <Save aria-hidden="true" />
+              {saving ? "Đang lưu…" : "Lưu cấu hình"}
+            </Button>
+          </FormActions>
         </form>
       )}
     </div>

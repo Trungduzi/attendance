@@ -23,6 +23,7 @@ public class TeacherClassService {
     private final StudentRepository students;
     private final ScheduleService scheduleService;
     private final TeacherStudentAttendanceService studentAttendance;
+    private final AcademicTermRepository terms;
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list() {
@@ -62,6 +63,8 @@ public class TeacherClassService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", courseClass.getId());
         out.put("classCode", courseClass.getCode());
+        var term = courseClass.getTermId() == null ? null : terms.findById(courseClass.getTermId()).orElse(null);
+        out.put("termLabel", term == null ? "Chưa phân kỳ" : term.getAcademicYear() + " · " + term.getName());
         out.put("courseCode", course == null ? null : course.getCode());
         out.put("courseName", course == null ? null : course.getName());
         out.put("studentCount", enrollments.findByCourseClassId(courseClass.getId()).size());

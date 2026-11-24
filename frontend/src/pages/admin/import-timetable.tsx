@@ -1,12 +1,15 @@
+import { ScheduleImportNav } from "./schedule-import-nav";
 import { useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
-import { Link } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { ExcelDropzone } from "@/components/common/ExcelDropzone";
 import { FormSection, PageHeader } from "@/components/common/page-sections";
 import { Button } from "@/components/ui/button";
+
+import { AcademicTermPicker } from "./academic-term-picker";
 
 interface Preview {
   totalRows: number;
@@ -29,6 +32,8 @@ interface Preview {
 }
 
 export default function ImportTimetablePage() {
+  const [params] = useSearchParams();
+  const [termId, setTermId] = useState(params.get("termId") || "legacy");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -41,6 +46,7 @@ export default function ImportTimetablePage() {
     try {
       const form = new FormData();
       form.append("file", f);
+      if (termId !== "legacy") form.append("termId", termId);
       const { data } = await axiosInstance.post<Preview>("/admin/timetable/import", form, {
         headers: { "Content-Type": "multipart/form-data" }
       });
@@ -69,7 +75,11 @@ export default function ImportTimetablePage() {
     if (rows.length === 0) return toast.error("Không có dòng hợp lệ");
     setConfirming(true);
     try {
-      await axiosInstance.post("/admin/timetable/import/confirm", { rows }, { headers: { "X-Filename": file.name } });
+      await axiosInstance.post(
+        "/admin/timetable/import/confirm",
+        { rows, termId: termId === "legacy" ? null : termId },
+        { headers: { "X-Filename": file.name } }
+      );
       setPreview(null);
       setFile(null);
     } catch {
@@ -82,20 +92,22 @@ export default function ImportTimetablePage() {
   return (
     <div className="min-w-0">
       <PageHeader title="Nhập thời khóa biểu" description="Cập nhật lịch học, giảng viên và phòng học từ tệp Excel." />
-      <nav aria-label="Nhập lịch học" className="my-4 flex flex-wrap gap-2">
-        <span className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">Thời khóa biểu</span>
-        <Link
-          className="rounded-lg border px-4 py-2 text-sm font-semibold hover:bg-slate-100"
-          to="/admin/import-lesson-times"
-        >
-          Khung giờ ca học
-        </Link>
-      </nav>
+      <ScheduleImportNav />
       <FormSection
         title="Tải tệp dữ liệu"
         description="Mã HP | Tên HP | Lớp HP | Giáo viên | Ngày | Tiết BD | Tiết KT | Phòng"
       >
+        <AcademicTermPicker
+          value={termId}
+          disabled={loading || confirming}
+          onChange={(value) => {
+            setTermId(value);
+            setFile(null);
+            setPreview(null);
+          }}
+        />
         <ExcelDropzone
+          key={termId}
           onFile={handleFile}
           hint="Mã HP | Tên HP | Lớp HP | Giáo viên | Ngày | Tiết BD | Tiết KT | Phòng"
           disabled={loading || confirming}
@@ -146,7 +158,11 @@ export default function ImportTimetablePage() {
               </tbody>
             </table>
           </div>
-          <Button onClick={handleConfirm} disabled={confirming || loading || preview.validRows === 0} className="mt-5 ml-auto flex">
+          <Button
+            onClick={handleConfirm}
+            disabled={confirming || loading || preview.validRows === 0}
+            className="mt-5 ml-auto flex"
+          >
             {confirming ? "Đang lưu (transaction)..." : `Xác nhận import ${preview.validRows} dòng`}
           </Button>
         </div>

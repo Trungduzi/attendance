@@ -29,6 +29,7 @@ public class ScheduleService {
     private final AttendanceSessionRepository sessionRepo;
     private final AttendanceRecordRepository recordRepo;
     private final AttendancePolicyService policy;
+    private final AcademicTermRepository terms;
 
     public List<Map<String, Object>> getTeacherSchedules(String dateStr) {
         Set<UUID> classIds = access.classIds();
@@ -65,6 +66,7 @@ public class ScheduleService {
             var record = sessionId == null ? null : recordRepo.findBySessionIdAndStudentId(sessionId, studentId).orElse(null);
             result.put("attendanceStatus", record == null ? null : record.getStatus());
             result.put("manualOverride", record != null && Boolean.TRUE.equals(record.getManualOverride()));
+            if (Boolean.TRUE.equals(result.get("rosterFrozen")) && record == null) result.put("attendanceAllowed", false);
             return result;
         }).collect(Collectors.toList());
     }
@@ -85,6 +87,9 @@ public class ScheduleService {
         m.put("courseCode", course != null ? course.getCode() : null);
         m.put("courseName", course != null ? course.getName() : null);
         m.put("classCode", cc != null ? cc.getCode() : null);
+        var term = cc == null || cc.getTermId() == null ? null : terms.findById(cc.getTermId()).orElse(null);
+        boolean locked = cc != null && (cc.isArchived() || term != null && term.isClosed());
+        m.put("termLabel", term == null ? "Chưa phân kỳ" : term.getAcademicYear() + " · " + term.getName());
         m.put("teacherName", teacher != null ? teacher.getName() : null);
         m.put("roomName", room != null ? room.getName() : null);
         m.put("roomLat", room != null ? room.getLat() : null);
@@ -95,8 +100,9 @@ public class ScheduleService {
                 .orElse(sessions.isEmpty() ? null : sessions.getFirst());
         m.put("sessionId", session == null ? null : session.getId());
         m.put("sessionStatus", session == null ? null : session.getStatus());
-        m.put("attendanceAllowed", policy.attendanceAllowed(s, session));
-        m.put("canManualOpen", policy.canManualOpen(s));
+        m.put("rosterFrozen", session != null && session.isRosterFrozen());
+        m.put("attendanceAllowed", !locked && policy.attendanceAllowed(s, session));
+        m.put("canManualOpen", !locked && policy.canManualOpen(s));
         return m;
     }
 }

@@ -5,6 +5,8 @@ import java.util.List;
 
 @Data
 public class EnrollmentSyncRequest {
+    private java.util.UUID termId;
+    private String studyType;
     private List<Row> rows;
     @Data
     public static class Row {

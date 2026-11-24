@@ -1,2 +1,20 @@
-import { DirectoryTable } from "./directory-table";
-export default function StudentsPage() { return <DirectoryTable title="Sinh viên" description="Danh sách được tạo từ file import và các lớp học phần đã đồng bộ." endpoint="/admin/directory/students" detailBase="/admin/students" columns={[{ key: "mssv", label: "MSSV" }, { key: "name", label: "Họ tên" }, { key: "className", label: "Lớp" }, { key: "courseYear", label: "Khóa" }, { key: "email", label: "Email" }, { key: "enrollmentCount", label: "Lớp HP" }]} />; }
+﻿import { DirectoryTable } from "./directory-table";
+
+export default function StudentsPage() {
+  return (
+    <DirectoryTable
+      title="Sinh viên"
+      description="Tra cứu hồ sơ sinh viên, lớp hành chính và số lớp học phần đã đăng ký."
+      endpoint="/admin/directory/students"
+      detailBase="/admin/students"
+      codeKey="mssv"
+      importPath="/admin/import-students"
+      columns={[
+        { key: "className", label: "Lớp hành chính" },
+        { key: "courseYear", label: "Khóa" },
+        { key: "email", label: "Email" },
+        { key: "enrollmentCount", label: "Lớp học phần" }
+      ]}
+    />
+  );
+}

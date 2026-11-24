@@ -4,17 +4,50 @@ import { useGeolocation } from "@/hooks/use-geolocation";
 import { haversineMeters } from "@/lib/haversine";
 import axiosInstance from "@/services/api/axios";
 import { useCurrentUserStore } from "@/store/current-user.store";
-import Webcam from "react-webcam";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowRight,
+  CalendarDays,
+  Camera,
+  CheckCircle2,
+  CircleAlert,
+  Clock3,
+  MapPin,
+  RefreshCw,
+  ScanFace,
+  ShieldCheck
+} from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import type Webcam from "react-webcam";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/common/page-sections";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Link, useSearchParams } from "react-router-dom";
-import { attendanceMessage, displayDate, useStudentSchedules } from "./student-data";
-import { Camera, CheckCircle2, CircleAlert, LocateFixed, QrCode, RefreshCw, ScanFace, ShieldCheck } from "lucide-react";
 
-interface RetryRequest { sessionId: string; scheduleId: string; date: string; startTiet: number; endTiet: number; classCode: string; courseName: string | null; reason: string | null; canSubmit: boolean }
+import { StudentCamera } from "./student-camera";
+import type { StudentSchedule } from "./student-data";
+import { attendanceMessage, canAttend, displayDate, todayInVietnam, useStudentSchedules } from "./student-data";
+
+interface RetryRequest {
+  sessionId: string;
+  scheduleId: string;
+  date: string;
+  startTiet: number;
+  endTiet: number;
+  classCode: string;
+  courseName: string | null;
+  reason: string | null;
+  canSubmit: boolean;
+}
+
+interface AttendanceResult {
+  sessionId: string;
+  status: "PRESENT" | "LATE";
+  message: string;
+  faceConfidence?: number;
+  distanceM?: number;
+}
 
 export default function StudentAttendPage() {
   const [params] = useSearchParams();
@@ -26,11 +59,12 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
   const queryClient = useQueryClient();
   const schedules = useStudentSchedules();
   const selected = schedules.data?.find((item) => item.id === scheduleId);
-  const canAttempt = !!selected && selected.attendanceAllowed && selected.attendanceStatus !== "PRESENT" && selected.attendanceStatus !== "LATE" && !(selected.attendanceStatus === "ABSENT" && selected.manualOverride);
+  const canAttempt = !!selected && canAttend(selected);
   const userId = useCurrentUserStore((state) => state.user?.id);
   const retries = useQuery({
     queryKey: ["student", userId, "attendance-retries"],
-    queryFn: async ({ signal }) => (await axiosInstance.get<RetryRequest[]>("/student/attendance/retry-requests", { signal, silent: true })).data,
+    queryFn: async ({ signal }) =>
+      (await axiosInstance.get<RetryRequest[]>("/student/attendance/retry-requests", { signal, silent: true })).data,
     refetchInterval: 15000,
     retry: false
   });
@@ -38,8 +72,7 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
   const [loading, setLoading] = useState(false);
   const [faceReady, setFaceReady] = useState<boolean | null>(null);
   const [captured, setCaptured] = useState<string | null>(null);
-  const [cameraError, setCameraError] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
   const webcamRef = useRef<Webcam>(null);
   const { position, error: gpsError, getPosition, loading: gpsLoading } = useGeolocation();
 
@@ -57,8 +90,10 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
     if (scheduleId && canAttempt) getPosition();
   }, [getPosition, scheduleId, canAttempt]);
 
-  const distance = position && selected?.roomLat != null && selected.roomLng != null
-    ? haversineMeters(position.lat, position.lng, selected.roomLat, selected.roomLng) : null;
+  const distance =
+    position && selected?.roomLat != null && selected.roomLng != null
+      ? haversineMeters(position.lat, position.lng, selected.roomLat, selected.roomLng)
+      : null;
   const radius = selected?.roomRadiusM == null ? 100 : Math.max(10, Math.min(1000, selected.roomRadiusM));
   const inside = distance == null ? null : distance <= radius;
 
@@ -75,19 +110,24 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
     if (!position) return toast.error("Vui lòng bật GPS và cho phép truy cập vị trí trước khi điểm danh");
     if (position.isMock) return toast.error("Phát hiện vị trí giả mạo, không thể điểm danh");
     if (distance != null && inside === false) {
-      return toast.error(`Bạn ở ngoài khu vực cho phép (cách ${distance.toFixed(0)}m, cho phép ${radius}m tại ${selected?.roomName || "phòng học"})`);
+      return toast.error(
+        `Bạn ở ngoài khu vực cho phép (cách ${distance.toFixed(0)}m, cho phép ${radius}m tại ${selected?.roomName || "phòng học"})`
+      );
     }
-    if (faceReady !== true) return toast.error(faceReady === false ? "Chưa có hồ sơ khuôn mặt. Vui lòng liên hệ quản trị viên." : "Chưa kiểm tra được hồ sơ khuôn mặt. Vui lòng thử lại.");
-    // if face enrolled but no captured image, still allow? spec requires face, so warn
+    if (faceReady !== true)
+      return toast.error(
+        faceReady === false
+          ? "Chưa có hồ sơ khuôn mặt. Vui lòng liên hệ quản trị viên."
+          : "Chưa kiểm tra được hồ sơ khuôn mặt. Vui lòng thử lại."
+      );
     let imageBase64 = captured;
     if (!imageBase64) {
       const src = webcamRef.current?.getScreenshot();
       if (src) imageBase64 = src;
     }
-    if (faceReady && !imageBase64) return toast.error("Vui lòng chụp ảnh khuôn mặt để xác thực (liveness)");
+    if (!imageBase64) return toast.error("Vui lòng chụp ảnh khuôn mặt để xác thực.");
 
     setLoading(true);
-    setSuccess(false);
     try {
       const payload: Record<string, unknown> = {
         scheduleId,
@@ -96,17 +136,29 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
         lng: position.lng,
         isMockLocation: position.isMock ?? false,
         deviceInfo: navigator.userAgent,
-        imageBase64: imageBase64 ?? undefined,
+        imageBase64: imageBase64 ?? undefined
       };
-      const { data } = await axiosInstance.post("/attendance/check", payload);
-      const msg = (data as { message?: string; data?: { distanceM?: number; faceConfidence?: number } })?.message || "Điểm danh thành công";
-      const d = (data as { data?: { distanceM?: number; faceConfidence?: number } })?.data;
-      const suffix = (d as { faceConfidence?: number })?.faceConfidence != null ? ` (face ${((d as { faceConfidence?: number }).faceConfidence! * 100).toFixed(1)}%)` : d?.distanceM != null ? ` (cách ${Number(d.distanceM).toFixed(0)}m)` : "";
-      toast.success(msg + suffix);
+      const { data } = await axiosInstance.post<AttendanceResult>("/attendance/check", payload, { silent: true });
+      const suffix =
+        data.faceConfidence != null
+          ? ` (độ khớp ${(data.faceConfidence * 100).toFixed(1)}%)`
+          : data.distanceM != null
+            ? ` (cách ${data.distanceM.toFixed(0)} m)`
+            : "";
+      toast.success((data.message || "Điểm danh thành công") + suffix);
+      const scheduleKey = ["student", userId, "schedules"];
+      queryClient.setQueryData<StudentSchedule[]>(scheduleKey, (items) =>
+        items?.map((item) =>
+          item.id === scheduleId && item.sessionId === data.sessionId
+            ? { ...item, attendanceStatus: data.status, manualOverride: false }
+            : item
+        )
+      );
+      setQrToken("");
       setCaptured(null);
-      setSuccess(true);
+      setCameraReady(false);
       void queryClient.invalidateQueries({ queryKey: ["student", userId, "attendance-retries"] });
-      void queryClient.invalidateQueries({ queryKey: ["student", userId, "schedules"] });
+      void queryClient.invalidateQueries({ queryKey: scheduleKey });
     } catch (e: unknown) {
       const err = e as { response?: { data?: { message?: string; msg?: string } }; message?: string };
       const msg = err?.response?.data?.message || err?.response?.data?.msg || err?.message || "Điểm danh thất bại";
@@ -116,40 +168,361 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
     }
   };
 
-  if (!scheduleId) return <div className="space-y-5 workspace-panel p-6"><h1 className="text-[28px] font-bold">Chọn buổi học để điểm danh</h1><p className="text-sm text-slate-600">Vào lịch học, chọn đúng ngày và lớp trước khi nhập mã điểm danh.</p><Button asChild className="min-h-11"><Link to="/student">Xem lịch học</Link></Button></div>;
-  if (schedules.isPending) return <p role="status" className="p-6 text-sm text-slate-600">Đang tải thông tin buổi học…</p>;
-  if (schedules.isError) return <div role="alert" className="space-y-4"><p className="text-sm text-rose-700">Không tải được lịch học. Vui lòng thử lại.</p><Button variant="outline" onClick={() => void schedules.refetch()}>Thử lại</Button></div>;
-  if (!selected) return <div role="alert" className="space-y-4"><p className="text-sm text-rose-700">Không tìm thấy buổi học trong lịch của bạn.</p><Button asChild variant="outline"><Link to="/student">Quay lại lịch học</Link></Button></div>;
-  return <div className="min-w-0 space-y-6">
-    <header><h1 className="mt-1 text-[28px] font-bold">Điểm danh buổi học</h1><p className="mt-2 text-sm text-slate-600">Chuẩn bị mã điểm danh, vị trí và ảnh khuôn mặt để hoàn tất.</p></header>
-    <section className="workspace-panel p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-brand-700">Buổi học đã chọn</p><h2 className="mt-1 text-lg font-bold">{selected.courseName || selected.courseCode || "Buổi học"}</h2><p className="mt-1 text-sm text-slate-600">{selected.classCode} · Tiết {selected.startTiet}–{selected.endTiet} · {selected.roomName || "Chưa có phòng"}</p><p className="mt-1 text-sm capitalize text-slate-600">{displayDate(selected.date)}{selected.startTime && selected.endTime ? ` · ${selected.startTime.slice(0,5)}–${selected.endTime.slice(0,5)}` : ""}</p><p className="mt-2 text-sm font-semibold text-brand-800">{attendanceMessage(selected)}</p></div><Button asChild variant="outline" className="min-h-11"><Link to="/student">Chọn buổi khác</Link></Button></div>{!canAttempt && !success && <p className="mt-3 text-sm text-amber-800">{"Không thể điểm danh lúc này. Hãy kiểm tra trạng thái hoặc liên hệ giảng viên."}</p>}</section>
-    {retries.isError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Không tải được yêu cầu điểm danh lại. <button className="font-semibold underline" onClick={() => void retries.refetch()}>Thử lại</button></div>}
-    {retries.data?.filter((request) => request.scheduleId === scheduleId).map((request) => <section key={request.sessionId} className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950"><div className="flex items-start gap-3"><CircleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" /><div><h2 className="font-bold">Giảng viên yêu cầu điểm danh lại</h2><p className="mt-1">{request.courseName || "Buổi học"} · {request.classCode} · {request.date} · Tiết {request.startTiet}–{request.endTiet}</p>{request.reason && <p className="mt-1">Lý do: {request.reason}</p>}<p className="mt-2">{request.canSubmit ? "Dùng mã QR hiện tại và chụp ảnh khuôn mặt mới để gửi lại." : "Phiên chưa mở hoặc đã hết thời gian. Vui lòng liên hệ giảng viên."}</p></div></div></section>)}
-    {success && <div role="status" className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" /><span>Điểm danh thành công. Kết quả đã được gửi đến giảng viên.</span></div>}
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="min-w-0 space-y-5">
-        <section className="workspace-panel p-5 shadow-sm sm:p-6">
-          <div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-800"><QrCode aria-hidden="true" className="h-5 w-5" /></span><div><p className="text-xs font-bold uppercase tracking-wide text-brand-700">Bước 1</p><h2 className="font-bold">Nhập mã điểm danh</h2><p className="mt-1 text-sm text-slate-600">Dán mã do giảng viên cung cấp. Mã được thay mới thường xuyên.</p></div></div>
-          <label htmlFor="attendance-code" className="mt-5 block text-sm font-semibold text-slate-800">Mã điểm danh</label>
-          <Input id="attendance-code" value={qrToken} onChange={(e) => setQrToken(e.target.value)} placeholder="Dán mã điểm danh vào đây" className="mt-2 min-h-11" autoComplete="off" />
-        </section>
-        <section className="workspace-panel p-5 shadow-sm sm:p-6">
-          <div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-800"><LocateFixed aria-hidden="true" className="h-5 w-5" /></span><div><p className="text-xs font-bold uppercase tracking-wide text-brand-700">Bước 2</p><h2 className="font-bold">Chia sẻ vị trí</h2><p className="mt-1 text-sm text-slate-600">Cho phép trình duyệt truy cập vị trí khi bạn đang ở gần phòng học.</p></div></div>
-          <div className="mt-5 rounded-xl bg-slate-50 p-4"><p className={`flex items-center gap-2 text-sm font-semibold ${position && !position.isMock ? "text-emerald-800" : "text-slate-700"}`}>{position && !position.isMock ? <CheckCircle2 aria-hidden="true" className="h-4 w-4" /> : <CircleAlert aria-hidden="true" className="h-4 w-4" />}{gpsLoading ? "Đang lấy vị trí…" : position?.isMock ? "Không thể sử dụng vị trí này" : position ? "Đã lấy vị trí" : "Chưa có vị trí"}</p>{position?.accuracy != null && <p className="mt-1 text-xs text-slate-600">Độ chính xác khoảng ±{position.accuracy.toFixed(0)} m.</p>}{distance != null && <p className="mt-2 text-sm text-slate-600">Phòng {selected.roomName || "học"} · cách khoảng {distance.toFixed(0)} m</p>}{gpsError && <p role="alert" className="mt-2 text-sm text-rose-700">{gpsError}</p>}{inside === false && <p className="mt-2 text-sm text-rose-700">Bạn đang ngoài khu vực cho phép. Hãy đến gần phòng học và thử lại.</p>}</div>
-          <Button variant="outline" className="mt-4 min-h-11" onClick={getPosition} disabled={gpsLoading}><RefreshCw aria-hidden="true" />{gpsLoading ? "Đang lấy vị trí…" : position ? "Lấy lại vị trí" : "Lấy vị trí"}</Button>
-        </section>
-        <section className="workspace-panel p-5 shadow-sm sm:p-6">
-          <div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-800"><Camera aria-hidden="true" className="h-5 w-5" /></span><div><p className="text-xs font-bold uppercase tracking-wide text-brand-700">Bước 3</p><h2 className="font-bold">Chụp ảnh khuôn mặt</h2><p className="mt-1 text-sm text-slate-600">Nhìn thẳng vào camera, giữ khuôn mặt rõ và đủ sáng.</p></div></div>
-          <div className="relative mt-5 aspect-video overflow-hidden rounded-xl bg-slate-950"><Webcam ref={webcamRef} audio={false} screenshotFormat="image/jpeg" className={`h-full w-full object-cover ${captured ? "hidden" : ""}`} videoConstraints={{ facingMode: "user" }} mirrored onUserMedia={() => setCameraError(false)} onUserMediaError={() => setCameraError(true)} />{captured && <img src={captured} alt="Ảnh khuôn mặt vừa chụp" className="h-full w-full object-contain" />}{cameraError && !captured && <p role="alert" className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white">Không mở được camera. Hãy cấp quyền camera trong trình duyệt và tải lại trang.</p>}</div>
-          <div className="mt-4 flex flex-wrap items-center gap-3"><Button variant="outline" className="min-h-11" onClick={handleCapture} disabled={cameraError}><Camera aria-hidden="true" />{captured ? "Chụp ảnh khác" : "Chụp ảnh"}</Button>{captured && <><Button variant="ghost" className="min-h-11" onClick={() => setCaptured(null)}>Chụp lại</Button><span className="text-sm font-semibold text-emerald-700">Đã chụp ảnh</span></>}</div>
-        </section>
-        <Button className="min-h-12 w-full text-base" onClick={() => void handleAttend()} disabled={loading || !canAttempt || !position || !!position?.isMock}>{loading ? "Đang gửi điểm danh…" : "Xác nhận điểm danh"}</Button>
+  if (schedules.isPending)
+    return (
+      <p role="status" className="workspace-panel p-6 text-sm text-muted-foreground">
+        Đang tải lịch học…
+      </p>
+    );
+  if (schedules.isError)
+    return (
+      <div role="alert" className="workspace-panel space-y-4 p-6">
+        <p>Không tải được lịch học.</p>
+        <Button variant="outline" onClick={() => void schedules.refetch()}>
+          Thử lại
+        </Button>
       </div>
-      <aside className="space-y-4">
-        <section className="workspace-panel p-5"><h2 className="font-bold">Trước khi điểm danh</h2><p className="mt-1 text-sm text-slate-600">Kiểm tra các điều kiện cần thiết bên dưới.</p><ul className="mt-4 space-y-3 text-sm"><li className="flex items-center justify-between gap-3"><span className="text-slate-700">Mã điểm danh</span><span className={qrToken.trim() ? "font-semibold text-emerald-700" : "text-slate-500"}>{qrToken.trim() ? "Đã nhập" : "Chưa nhập"}</span></li><li className="flex items-center justify-between gap-3"><span className="text-slate-700">Vị trí</span><span className={position && !position.isMock ? "font-semibold text-emerald-700" : "text-slate-500"}>{position && !position.isMock ? "Đã lấy" : "Chưa sẵn sàng"}</span></li><li className="flex items-center justify-between gap-3"><span className="text-slate-700">Hồ sơ khuôn mặt</span><span className={faceReady ? "font-semibold text-emerald-700" : "text-slate-500"}>{faceReady === true ? "Đã đăng ký" : faceReady === false ? "Chưa đăng ký" : "Chưa kiểm tra được"}</span></li></ul><Button asChild variant="outline" className="mt-5 min-h-11 w-full"><Link to="/student/face-enroll"><ScanFace aria-hidden="true" />Kiểm tra khuôn mặt</Link></Button>{faceReady === false && <p className="mt-3 text-xs text-amber-800">Liên hệ quản trị viên để bổ sung hồ sơ khuôn mặt.</p>}</section>
-        <section className="rounded-2xl border border-slate-200 bg-slate-50 p-5"><div className="flex items-start gap-3"><ShieldCheck aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" /><div><h2 className="font-semibold">Ảnh điểm danh</h2><p className="mt-1 text-sm leading-6 text-slate-600">Ảnh bạn gửi được dùng để xác thực và hỗ trợ giảng viên kiểm tra kết quả của buổi học.</p></div></div></section>
-      </aside>
+    );
+
+  if (!scheduleId) {
+    const today = todayInVietnam();
+    const lessons = (schedules.data ?? [])
+      .filter((item) => item.date === today || canAttend(item))
+      .sort(
+        (a, b) =>
+          Number(canAttend(b)) - Number(canAttend(a)) || a.date.localeCompare(b.date) || a.startTiet - b.startTiet
+      );
+    return (
+      <div className="workspace-page">
+        <PageHeader
+          title="Điểm danh buổi học"
+          description="Chọn lớp để nhập mã điểm danh hoặc xem kết quả của buổi học."
+        />
+        <section className="workspace-panel">
+          <div className="workspace-panel-heading border-b">
+            <h2 className="flex items-center gap-2 font-display text-base font-bold">
+              <CalendarDays aria-hidden="true" className="size-5 text-primary" />
+              Chọn buổi học
+            </h2>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/student">
+                Xem lịch học
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+          {lessons.length ? (
+            <ul className="divide-y">
+              {lessons.map((item) => (
+                <li key={item.id}>
+                  <Link
+                    className="student-form-inset flex min-w-0 items-center gap-4 transition-colors hover:bg-brand-50"
+                    to={`/student/attend?scheduleId=${encodeURIComponent(item.id)}`}
+                  >
+                    <span className="student-date-tile" aria-hidden="true">
+                      <small>THG {Number(item.date.slice(5, 7))}</small>
+                      <strong>{item.date.slice(-2)}</strong>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <span className="sr-only">{displayDate(item.date)}. </span>
+                      <p className="font-semibold">{item.courseName || item.courseCode || item.classCode}</p>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                        {item.classCode} · Tiết {item.startTiet}–{item.endTiet} · {item.roomName || "Chưa có phòng"}
+                      </p>
+                      <p
+                        className={`mt-1 text-xs font-semibold ${canAttend(item) ? "text-emerald-800" : "text-slate-600"}`}
+                      >
+                        {attendanceMessage(item)}
+                      </p>
+                    </div>
+                    <ArrowRight aria-hidden="true" size={17} className="shrink-0 text-primary" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="grid justify-items-center gap-3 px-5 py-12 text-center">
+              <CalendarDays aria-hidden="true" className="size-7 text-primary" />
+              <h3 className="font-semibold">Chưa có buổi học để điểm danh</h3>
+              <p className="text-sm text-muted-foreground">Mở lịch học để xem các buổi sắp tới.</p>
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
+  if (!selected)
+    return (
+      <div role="alert" className="workspace-panel space-y-4 p-6">
+        <p>Không tìm thấy buổi học trong lịch của bạn.</p>
+        <Button asChild variant="outline">
+          <Link to="/student">Quay lại lịch học</Link>
+        </Button>
+      </div>
+    );
+  const completed = selected.attendanceStatus === "PRESENT" || selected.attendanceStatus === "LATE";
+  const showForm = canAttempt;
+  const requirements = [
+    { name: "Mã điểm danh", value: qrToken.trim() ? "Đã nhập" : "Chưa nhập", ready: Boolean(qrToken.trim()) },
+    {
+      name: "Vị trí",
+      value: gpsLoading
+        ? "Đang định vị"
+        : inside === false
+          ? "Ngoài phạm vi"
+          : position && !position.isMock
+            ? "Đã lấy"
+            : "Chưa sẵn sàng",
+      ready: !!position && !position.isMock && inside !== false
+    },
+    {
+      name: "Hồ sơ khuôn mặt",
+      value: faceReady === true ? "Đã đăng ký" : faceReady === false ? "Chưa đăng ký" : "Chưa xác định",
+      ready: faceReady === true
+    }
+  ];
+
+  return (
+    <div className="workspace-page">
+      <PageHeader
+        title="Điểm danh buổi học"
+        description={
+          showForm
+            ? "Nhập mã của giảng viên và xác thực tại phòng học."
+            : "Thông tin buổi học và kết quả điểm danh của bạn."
+        }
+        actions={
+          <Button asChild variant="outline">
+            <Link to="/student/attend">
+              <CalendarDays aria-hidden="true" />
+              Chọn buổi khác
+            </Link>
+          </Button>
+        }
+      />
+      <section className="workspace-panel">
+        <header className="student-form-inset flex flex-wrap items-start justify-between gap-3 border-b">
+          <div className="flex min-w-0 items-start gap-4">
+            <span className="student-date-tile" aria-hidden="true">
+              <small>THG {Number(selected.date.slice(5, 7))}</small>
+              <strong>{selected.date.slice(-2)}</strong>
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-muted-foreground">{selected.classCode}</p>
+              <h2 className="mt-1 font-display text-xl font-bold">
+                {selected.courseName || selected.courseCode || "Buổi học"}
+              </h2>
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs leading-5 text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5 capitalize">
+                  <CalendarDays aria-hidden="true" size={14} />
+                  {displayDate(selected.date)}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock3 aria-hidden="true" size={14} />
+                  Tiết {selected.startTiet}–{selected.endTiet}
+                  {selected.startTime && selected.endTime
+                    ? ` · ${selected.startTime.slice(0, 5)}–${selected.endTime.slice(0, 5)}`
+                    : ""}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin aria-hidden="true" size={14} />
+                  {selected.roomName || "Chưa có phòng"}
+                </span>
+              </div>
+            </div>
+          </div>
+          <span
+            className={`rounded-sm px-2 py-1 text-xs font-semibold ${completed || canAttempt ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-700"}`}
+          >
+            {completed ? "Đã điểm danh" : attendanceMessage(selected)}
+          </span>
+        </header>
+        {retries.isError && (
+          <div role="alert" className="student-form-inset border-b border-rose-200 bg-rose-50 text-sm text-rose-800">
+            Không tải được yêu cầu điểm danh lại.{" "}
+            <button className="font-semibold underline" onClick={() => void retries.refetch()}>
+              Thử lại
+            </button>
+          </div>
+        )}
+        {retries.data
+          ?.filter((request) => request.scheduleId === scheduleId)
+          .map((request) => (
+            <section
+              key={request.sessionId}
+              className="student-form-inset flex items-start gap-3 border-b border-amber-200 bg-amber-50 text-sm text-amber-950"
+            >
+              <CircleAlert aria-hidden="true" className="size-5 shrink-0" />
+              <div>
+                <h2 className="font-semibold">Giảng viên yêu cầu điểm danh lại</h2>
+                {request.reason && <p className="mt-1">Lý do: {request.reason}</p>}
+                <p className="mt-1">
+                  {request.canSubmit
+                    ? "Dùng mã hiện tại và chụp ảnh khuôn mặt mới để gửi lại."
+                    : "Phiên chưa mở hoặc đã hết thời gian. Vui lòng liên hệ giảng viên."}
+                </p>
+              </div>
+            </section>
+          ))}
+        {showForm ? (
+          <div className="workspace-columns student-form-sheet">
+            <div className="min-w-0 divide-y bg-card">
+              <section className="student-form-inset">
+                <StepTitle number={1} title="Nhập mã điểm danh" />
+                <label htmlFor="attendance-code" className="mt-3 mb-2 block text-sm font-medium">
+                  Mã do giảng viên cung cấp
+                </label>
+                <Input
+                  id="attendance-code"
+                  value={qrToken}
+                  onChange={(event) => setQrToken(event.target.value)}
+                  autoComplete="off"
+                  placeholder="Dán mã điểm danh vào đây"
+                />
+              </section>
+              <section className="student-form-inset">
+                <StepTitle number={2} title="Xác nhận vị trí" />
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                  <div role="status" className="text-sm">
+                    <p className="font-semibold">
+                      {gpsLoading
+                        ? "Đang lấy vị trí…"
+                        : position?.isMock
+                          ? "Không thể sử dụng vị trí này"
+                          : position
+                            ? "Đã lấy vị trí"
+                            : "Chưa có vị trí"}
+                    </p>
+                    {position?.accuracy != null && (
+                      <p className="mt-1 text-muted-foreground">
+                        Độ chính xác khoảng ±{position.accuracy.toFixed(0)} m.
+                      </p>
+                    )}
+                    {distance != null && (
+                      <p className="mt-1 text-muted-foreground">
+                        Cách {selected.roomName || "phòng học"} khoảng {distance.toFixed(0)} m.
+                      </p>
+                    )}
+                  </div>
+                  <Button variant="outline" size="sm" onClick={getPosition} disabled={gpsLoading}>
+                    <RefreshCw aria-hidden="true" />
+                    {position ? "Lấy lại vị trí" : "Lấy vị trí"}
+                  </Button>
+                </div>
+                {gpsError && (
+                  <p role="alert" className="mt-2 text-sm text-rose-700">
+                    {gpsError}
+                  </p>
+                )}
+                {inside === false && (
+                  <p role="alert" className="mt-2 text-sm text-rose-700">
+                    Bạn đang ngoài phạm vi {radius} m. Hãy đến gần phòng học và thử lại.
+                  </p>
+                )}
+              </section>
+              <section className="student-form-inset">
+                <StepTitle number={3} title="Chụp ảnh khuôn mặt" />
+                <p className="mb-4 mt-3 text-sm leading-6 text-muted-foreground">
+                  Nhìn thẳng vào camera và giữ khuôn mặt trong khung.
+                </p>
+                <StudentCamera cameraRef={webcamRef} captured={captured} onReadyChange={setCameraReady} />
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <Button
+                    variant="outline"
+                    onClick={captured ? () => setCaptured(null) : handleCapture}
+                    disabled={!captured && !cameraReady}
+                  >
+                    <Camera aria-hidden="true" />
+                    {captured ? "Chụp lại" : "Chụp ảnh"}
+                  </Button>
+                  {captured && (
+                    <span role="status" className="flex items-center gap-2 text-sm text-emerald-800">
+                      <CheckCircle2 aria-hidden="true" size={16} />
+                      Đã chụp ảnh
+                    </span>
+                  )}
+                </div>
+              </section>
+              <div className="student-form-actions">
+                <Button
+                  className="w-full sm:w-auto"
+                  onClick={() => void handleAttend()}
+                  disabled={loading || !position || !!position.isMock}
+                >
+                  <ShieldCheck aria-hidden="true" />
+                  {loading ? "Đang gửi điểm danh…" : "Xác nhận điểm danh"}
+                </Button>
+              </div>
+            </div>
+            <aside className="min-w-0 bg-slate-50">
+              <div className="workspace-panel-heading border-b">
+                <h2 className="font-display text-base font-bold">Trước khi điểm danh</h2>
+              </div>
+              <div className="student-form-inset">
+                <dl className="divide-y">
+                  {requirements.map((entry) => (
+                    <div key={entry.name} className="flex flex-wrap justify-between gap-2 py-3 text-xs first:pt-0">
+                      <dt>{entry.name}</dt>
+                      <dd className={entry.ready ? "font-semibold text-emerald-800" : "text-muted-foreground"}>
+                        {entry.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <Button asChild variant="outline" className="mt-3 w-full">
+                  <Link to="/student/face-enroll">
+                    <ScanFace aria-hidden="true" />
+                    Kiểm tra khuôn mặt
+                  </Link>
+                </Button>
+                {faceReady === false && (
+                  <p className="mt-3 text-xs text-amber-800">Liên hệ cán bộ quản lý để bổ sung ảnh hồ sơ.</p>
+                )}
+              </div>
+              <p className="student-form-inset border-t text-xs leading-5 text-muted-foreground">
+                Ảnh điểm danh dùng để xác thực và hỗ trợ giảng viên kiểm tra kết quả buổi học.
+              </p>
+            </aside>
+          </div>
+        ) : (
+          <div role="status" className="flex flex-col items-center gap-3 px-5 py-10 text-center">
+            <span
+              className={`grid size-11 place-items-center rounded-lg ${completed ? "bg-emerald-50 text-emerald-800" : "bg-gold-50 text-gold-700"}`}
+            >
+              {completed ? <CheckCircle2 aria-hidden="true" /> : <Clock3 aria-hidden="true" />}
+            </span>
+            <h2 className="text-lg font-semibold">
+              {completed ? "Đã ghi nhận điểm danh" : attendanceMessage(selected)}
+            </h2>
+            <p className="max-w-md text-sm leading-6 text-muted-foreground">
+              {completed
+                ? "Kết quả buổi học đã được ghi nhận trong lịch học của bạn."
+                : "Bạn có thể kiểm tra lại lịch học hoặc liên hệ giảng viên phụ trách buổi học."}
+            </p>
+            <Button asChild variant="outline" className="mt-2">
+              <Link to="/student">
+                Quay lại lịch học
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+        )}
+      </section>
     </div>
-  </div>;
+  );
 }
-export function Component() { return <StudentAttendPage />; }
+
+function StepTitle({ number, title }: { number: number; title: string }) {
+  return (
+    <h2 className="flex items-center gap-2.5 font-display text-base font-bold">
+      <span className="grid size-6 shrink-0 place-items-center rounded-sm bg-brand-50 text-xs font-bold tabular-nums text-brand-800">
+        {number}
+      </span>
+      {title}
+    </h2>
+  );
+}
+
+export function Component() {
+  return <StudentAttendPage />;
+}

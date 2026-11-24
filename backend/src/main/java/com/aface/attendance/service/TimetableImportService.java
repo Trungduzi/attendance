@@ -33,8 +33,11 @@ public class TimetableImportService {
     private final ImportHistoryDetailRepository detailRepo;
     private final ObjectMapper objectMapper;
     private final LessonTimeSlotService lessonTimeSlots;
+    private final UniversityService university;
 
-    public TimetableImportPreviewResponse preview(MultipartFile file) {
+    @Transactional
+    public TimetableImportPreviewResponse preview(MultipartFile file, UUID termId) {
+        university.requireTerm(termId);
         try (InputStream is = file.getInputStream(); Workbook wb = new XSSFWorkbook(is)) {
             Sheet sheet = wb.getSheetAt(0);
             Row header = sheet.getRow(0);
@@ -72,7 +75,7 @@ public class TimetableImportService {
                 TimetableImportPreviewResponse.Mapping mapping = TimetableImportPreviewResponse.Mapping.builder().build();
                 if (errors.isEmpty()) {
                     mapping.setCourse(courseRepo.findByCode(maHP).isPresent() ? "Đã tồn tại" : "Sẽ tạo mới");
-                    mapping.setCourseClass(classRepo.findByCode(lopHP).isPresent() ? "Đã tồn tại" : "Sẽ tạo mới");
+                    mapping.setCourseClass(classRepo.findByCodeAndTermId(lopHP, termId).isPresent() ? "Đã tồn tại trong học kỳ" : "Sẽ tạo mới");
                     mapping.setTeacher(teacherRepo.findByCode(maGV).isPresent() ? "Đã tồn tại" : "Không tìm thấy Mã GV");
                     mapping.setRoom(roomRepo.findByName(phong).isPresent() ? "Đã tồn tại" : "Sẽ tạo mới");
                     mapping.setSchedule("Sẽ tạo lịch học");
@@ -109,6 +112,7 @@ public class TimetableImportService {
 
     @Transactional
     public Map<String, Object> confirm(TimetableImportConfirmRequest req, String filename) {
+        university.requireTerm(req.getTermId());
         UUID historyId = UUID.randomUUID();
         UUID actor = getCurrentUserId();
         ImportHistory history = ImportHistory.builder().id(historyId).type("TIMETABLE").filename(filename).totalRows(req.getRows().size()).createdCount(0).updatedCount(0).errorCount(0).status("COMPLETED").createdBy(actor).createdAt(java.time.Instant.now()).build();
@@ -129,6 +133,7 @@ public class TimetableImportService {
                 Integer tietBD = isInt(row.getTietBD()) ? Integer.parseInt(row.getTietBD().trim()) : null;
                 Integer tietKT = isInt(row.getTietKT()) ? Integer.parseInt(row.getTietKT().trim()) : null;
                 if (maHP.isBlank() || lopHP.isBlank() || date == null) throw new IllegalArgumentException("Thiếu trường bắt buộc");
+                university.requireScheduleTerm(req.getTermId(), date);
 
                 String dataJson = objectMapper.writeValueAsString(row);
                 // Track created IDs for rollback
@@ -144,10 +149,14 @@ public class TimetableImportService {
                 boolean wasRoomNew = room == null;
                 if (wasRoomNew) { room = roomRepo.save(Room.builder().id(UUID.randomUUID()).name(phongName).radiusM(100).build()); createdIds.add("room:" + room.getId()); }
 
-                CourseClass cc = classRepo.findByCode(lopHP).orElse(null);
+                CourseClass cc = classRepo.findByCodeAndTermId(lopHP, req.getTermId()).orElse(null);
                 boolean wasClassNew = cc == null;
-                if (wasClassNew) { cc = classRepo.save(CourseClass.builder().id(UUID.randomUUID()).code(lopHP).courseId(course.getId()).teacherId(teacher.getId()).build()); createdIds.add("class:" + cc.getId()); }
-                else if (cc.getTeacherId() == null || !cc.getTeacherId().equals(teacher.getId())) { cc.setTeacherId(teacher.getId()); classRepo.save(cc); }
+                if (wasClassNew) { cc = classRepo.save(CourseClass.builder().id(UUID.randomUUID()).code(lopHP).termId(req.getTermId()).courseId(course.getId()).teacherId(teacher.getId()).build()); createdIds.add("class:" + cc.getId()); }
+                else {
+                    university.requireMutableClass(cc.getId());
+                    if (!cc.getCourseId().equals(course.getId())) throw new IllegalArgumentException("Mã lớp đã thuộc một học phần khác trong học kỳ này");
+                    if (!Objects.equals(cc.getTeacherId(), teacher.getId())) { cc.setTeacherId(teacher.getId()); classRepo.save(cc); }
+                }
 
                 boolean exists = scheduleRepo.existsByCourseClassIdAndRoomIdAndDateAndStartTietAndEndTiet(cc.getId(), room.getId(), date, tietBD, tietKT);
                 if (!exists) {

@@ -1,10 +1,11 @@
 import { useState } from "react";
 
 import { useMutation } from "@tanstack/react-query";
-import { ArrowLeft, Download, QrCode, RefreshCw } from "lucide-react";
+import { CalendarDays, ClipboardList, Download, QrCode, RefreshCw } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/common/page-sections";
 import { Button } from "@/components/ui/button";
 
 import { formatSchoolDate, teacherApi, useTeacherSession, useTeacherSessions } from "./teacher-data";
@@ -29,16 +30,16 @@ function SessionReport({ id }: { id: string }) {
   });
   if (detail.isPending)
     return (
-      <p role="status" className="workspace-panel p-8 text-center text-slate-600">
+      <p role="status" className="p-8 text-center text-slate-600">
         Đang tải kết quả điểm danh…
       </p>
     );
   return (
-    <div className="space-y-5">
+    <>
       {detail.isError && <ErrorNotice error={detail.error} retry={() => void detail.refetch()} />}
       {session && (
         <>
-          <section className="space-y-5 workspace-panel p-5">
+          <section className="space-y-3 px-4 py-5 sm:px-5">
             <SessionHeading session={session} />
             <div className="flex flex-wrap gap-2">
               <Button
@@ -58,12 +59,12 @@ function SessionReport({ id }: { id: string }) {
                 <RefreshCw aria-hidden="true" />
                 {detail.isFetching ? "Đang cập nhật…" : "Cập nhật"}
               </Button>
-                <Button asChild variant="outline" className="min-h-11">
-                  <Link to={`/teacher/session/${id}`}>
-                    <QrCode aria-hidden="true" />
-                    {session.status === "OPEN" ? "Tiếp tục điểm danh" : "Mở lại điểm danh"}
-                  </Link>
-                </Button>
+              <Button asChild variant="outline" className="min-h-11">
+                <Link to={`/teacher/session/${id}`}>
+                  <QrCode aria-hidden="true" />
+                  {session.status === "OPEN" ? "Tiếp tục điểm danh" : "Mở lại điểm danh"}
+                </Link>
+              </Button>
             </div>
             <p className="text-sm text-slate-600">
               {session.status === "OPEN"
@@ -72,11 +73,11 @@ function SessionReport({ id }: { id: string }) {
             </p>
             {exportFile.isError && <ErrorNotice error={exportFile.error} />}
           </section>
-          <AttendanceStats records={detail.data!.records} closed={session.status === "CLOSED"} />
-          <AttendanceTable records={detail.data!.records} closed={session.status === "CLOSED"} />
+          <AttendanceStats records={detail.data!.records} closed={session.status === "CLOSED"} embedded />
+          <AttendanceTable records={detail.data!.records} closed={session.status === "CLOSED"} embedded />
         </>
       )}
-    </div>
+    </>
   );
 }
 
@@ -84,90 +85,98 @@ export default function TeacherReportsPage() {
   const [params, setParams] = useSearchParams();
   const [classCode, setClassCode] = useState("");
   const sessions = useTeacherSessions();
-  const classes = [...new Set(sessions.data?.map((s) => s.classCode) ?? [])].sort();
-  const options = sessions.data?.filter((s) => !classCode || s.classCode === classCode) ?? [];
+  const classes = [
+    ...new Map(
+      sessions.data?.map((s) => [s.courseClassId, { id: s.courseClassId, label: `${s.classCode} · ${s.termLabel}` }]) ??
+        []
+    ).values()
+  ].sort((a, b) => a.label.localeCompare(b.label));
+  const options = sessions.data?.filter((s) => !classCode || s.courseClassId === classCode) ?? [];
   const selectedId = params.get("sessionId") || options[0]?.sessionId || "";
   const unknownSelection = selectedId && !options.some((s) => s.sessionId === selectedId);
 
   return (
-    <div className="space-y-6">
-      <div className="page-heading flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-
-          <h1 className="mt-1 text-[28px] font-bold">Kết quả điểm danh</h1>
-          <p className="mt-2 text-sm text-slate-600">Chọn lớp và buổi học để xem kết quả hoặc tải Excel.</p>
-        </div>
-        <Button asChild variant="outline" className="min-h-11">
-          <Link to="/teacher">
-            <ArrowLeft aria-hidden="true" />
-            Lịch giảng dạy
-          </Link>
-        </Button>
-      </div>
-      {sessions.isError && <ErrorNotice error={sessions.error} retry={() => void sessions.refetch()} />}
-      <section
-        className="grid gap-4 workspace-panel p-5 sm:grid-cols-[minmax(150px,1fr)_minmax(0,2fr)]"
-        aria-label="Chọn buổi điểm danh"
-      >
-        <div className="space-y-2">
-          <label htmlFor="report-class" className="block text-sm font-semibold">
-            Lớp học phần
-          </label>
-          <select
-            id="report-class"
-            className="min-h-11 w-full rounded-lg border border-input bg-white px-3 text-sm"
-            value={classCode}
-            disabled={sessions.isPending || sessions.isError}
-            onChange={(e) => {
-              setClassCode(e.target.value);
-              setParams({});
-            }}
-          >
-            <option value="">Tất cả lớp được phân công</option>
-            {classes.map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="min-w-0 space-y-2">
-          <label htmlFor="report-session" className="block text-sm font-semibold">
-            Buổi điểm danh
-          </label>
-          <select
-            id="report-session"
-            className="min-h-11 w-full min-w-0 rounded-lg border border-input bg-white px-3 text-sm"
-            value={selectedId}
-            disabled={sessions.isPending || sessions.isError || options.length === 0}
-            onChange={(e) => setParams({ sessionId: e.target.value })}
-          >
-            {!selectedId && (
-              <option value="">{sessions.isPending ? "Đang tải các buổi học…" : "Chưa có buổi điểm danh"}</option>
-            )}
-            {unknownSelection && <option value={selectedId}>Buổi điểm danh được chọn từ liên kết</option>}
-            {options.map((s) => (
-              <option key={s.sessionId} value={s.sessionId}>
-                {formatSchoolDate(s.date)} · Tiết {s.startTiet}–{s.endTiet} · {s.classCode} ·{" "}
-                {s.courseName || s.courseCode} · {s.status === "OPEN" ? "Đang điểm danh" : "Đã kết thúc"}
-              </option>
-            ))}
-          </select>
-        </div>
-      </section>
-      {selectedId ? (
-        <SessionReport key={selectedId} id={selectedId} />
-      ) : !sessions.isPending && !sessions.isError ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <h2 className="font-semibold">Chưa có kết quả điểm danh</h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Mở một buổi học từ lịch giảng dạy. Kết quả sẽ được lưu và hiển thị tại đây.
-          </p>
-          <Button asChild className="mt-5 min-h-11">
-            <Link to="/teacher">Xem lịch giảng dạy</Link>
+    <div className="workspace-page">
+      <PageHeader
+        title="Kết quả điểm danh"
+        description="Chọn lớp và buổi học để xem kết quả hoặc tải Excel."
+        actions={
+          <Button asChild variant="outline" className="min-h-11">
+            <Link to="/teacher">
+              <CalendarDays aria-hidden="true" />
+              Lịch giảng dạy
+            </Link>
           </Button>
+        }
+      />
+      {sessions.isError && <ErrorNotice error={sessions.error} retry={() => void sessions.refetch()} />}
+      <section className="workspace-panel" aria-label="Báo cáo theo buổi học">
+        <div
+          role="group"
+          className="grid gap-4 border-b bg-slate-50/70 px-4 py-4 sm:grid-cols-[minmax(150px,1fr)_minmax(0,2fr)] sm:px-5"
+          aria-label="Chọn buổi điểm danh"
+        >
+          <div className="space-y-2">
+            <label htmlFor="report-class" className="block text-sm font-semibold">
+              Lớp học phần
+            </label>
+            <select
+              id="report-class"
+              className="min-h-11 w-full rounded-lg border border-input bg-white px-3 text-sm"
+              value={classCode}
+              disabled={sessions.isPending || sessions.isError}
+              onChange={(e) => {
+                setClassCode(e.target.value);
+                setParams({});
+              }}
+            >
+              <option value="">Tất cả lớp được phân công</option>
+              {classes.map((code) => (
+                <option key={code.id} value={code.id}>
+                  {code.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="min-w-0 space-y-2">
+            <label htmlFor="report-session" className="block text-sm font-semibold">
+              Buổi điểm danh
+            </label>
+            <select
+              id="report-session"
+              className="min-h-11 w-full min-w-0 rounded-lg border border-input bg-white px-3 text-sm"
+              value={selectedId}
+              disabled={sessions.isPending || sessions.isError || options.length === 0}
+              onChange={(e) => setParams({ sessionId: e.target.value })}
+            >
+              {!selectedId && (
+                <option value="">{sessions.isPending ? "Đang tải các buổi học…" : "Chưa có buổi điểm danh"}</option>
+              )}
+              {unknownSelection && <option value={selectedId}>Buổi điểm danh được chọn từ liên kết</option>}
+              {options.map((s) => (
+                <option key={s.sessionId} value={s.sessionId}>
+                  {formatSchoolDate(s.date)} · Tiết {s.startTiet}–{s.endTiet} · {s.classCode} ·{" "}
+                  {s.courseName || s.courseCode} · {s.status === "OPEN" ? "Đang điểm danh" : "Đã kết thúc"}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-      ) : null}
+        {selectedId ? (
+          <SessionReport key={selectedId} id={selectedId} />
+        ) : !sessions.isPending && !sessions.isError ? (
+          <div className="px-4 py-10 text-center">
+            <ClipboardList aria-hidden="true" className="mx-auto mb-4 size-6 text-muted-foreground" />
+            <h2 className="font-display text-lg font-bold">Chưa có kết quả điểm danh</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Mở một buổi học từ lịch giảng dạy. Kết quả sẽ được lưu và hiển thị tại đây.
+            </p>
+            <Button asChild className="mt-5 min-h-11">
+              <Link to="/teacher">Xem lịch giảng dạy</Link>
+            </Button>
+          </div>
+        ) : null}
+      </section>
     </div>
   );
 }

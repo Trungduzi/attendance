@@ -35,6 +35,7 @@ class AttendanceSessionServiceTest {
     @Mock ReportService reports;
     @Mock AttendanceEventPublisher events;
     @Mock AttendancePolicyService policy;
+    @Mock UniversityService university;
     @InjectMocks AttendanceSessionService service;
 
     final UUID classId = UUID.randomUUID();
@@ -63,6 +64,16 @@ class AttendanceSessionServiceTest {
     void stubSummary() {
         when(scheduleRepo.findById(scheduleId)).thenReturn(Optional.of(schedule));
         when(classRepo.findById(classId)).thenReturn(Optional.of(CourseClass.builder().id(classId).courseId(courseId).code("CNTT01").build()));
+    }
+
+    @Test void closingReopenedSessionDoesNotAddNewEnrollmentsToOldRoster() {
+        session.setRosterFrozen(true);
+        when(sessionRepo.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        stubSummary();
+        service.close(sessionId);
+        assertTrue(session.isRosterFrozen()); assertEquals("CLOSED",session.getStatus());
+        verifyNoInteractions(enrollmentRepo);
+        verify(recordRepo).saveAll(argThat(rows -> !rows.iterator().hasNext()));
     }
 
     @Test void repeatCreateReturnsExistingSessionWithoutResettingQrOrRecords() {

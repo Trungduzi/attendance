@@ -21,9 +21,9 @@ export function AttendanceImageDialog({ record, onClose }: { record: AttendanceR
     return () => reader.abort();
   }, [image.data]);
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-    <DialogContent className="max-w-[calc(100%_-_2rem)] rounded-2xl sm:max-w-lg">
+    <DialogContent className="max-w-[calc(100%_-_2rem)] sm:max-w-lg">
       <DialogHeader><DialogTitle>Ảnh điểm danh</DialogTitle><DialogDescription>{record.name} · {record.mssv}</DialogDescription></DialogHeader>
-      {image.isError ? <div role="alert" className="space-y-3 text-sm text-rose-700"><p>Không tải được ảnh điểm danh. Vui lòng thử lại.</p><Button variant="outline" className="min-h-11" onClick={() => void image.refetch()}>Thử lại</Button></div> : source ? <img src={source} alt={`Ảnh điểm danh của ${record.name}`} className="max-h-[60vh] w-full rounded-xl bg-slate-50 object-contain" /> : <p role="status" className="py-12 text-center text-sm text-slate-600">Đang tải ảnh điểm danh…</p>}
+      {image.isError ? <div role="alert" className="space-y-3 text-sm text-rose-700"><p>Không tải được ảnh điểm danh. Vui lòng thử lại.</p><Button variant="outline" className="min-h-11" onClick={() => void image.refetch()}>Thử lại</Button></div> : source ? <img src={source} alt={`Ảnh điểm danh của ${record.name}`} className="max-h-[60vh] w-full rounded-2xl bg-slate-50 object-contain" /> : <p role="status" className="py-12 text-center text-sm text-slate-600">Đang tải ảnh điểm danh…</p>}
     </DialogContent>
   </Dialog>;
 }

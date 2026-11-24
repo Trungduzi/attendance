@@ -12,7 +12,7 @@ export function WeekStrip({ selectedDate, today, eventCounts, onSelect, onMonthC
   return (
     <nav
       aria-label="Chọn ngày trong tuần"
-      className="grid grid-cols-[repeat(7,minmax(44px,1fr))] overflow-x-auto border-b px-3 pb-5 sm:px-5"
+      className="grid grid-cols-7 divide-x border-y"
     >
       {Array.from({ length: 7 }, (_, index) => {
         const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index, 12);
@@ -28,16 +28,16 @@ export function WeekStrip({ selectedDate, today, eventCounts, onSelect, onMonthC
             aria-label={`${date.toLocaleDateString("vi-VN")}, ${eventCounts.get(key) ?? 0} buổi học`}
             aria-pressed={active}
             aria-current={key === today ? "date" : undefined}
-            className={`relative flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl transition-colors ${active ? "bg-primary text-white" : "text-muted-foreground hover:bg-muted"}`}
+            className={`relative flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 transition-colors focus-visible:z-1 focus-visible:-outline-offset-2 ${active ? "bg-brand-50/50 text-brand-800" : "text-muted-foreground hover:bg-slate-50"}`}
           >
             <span className="text-[10px] font-medium">{["T2", "T3", "T4", "T5", "T6", "T7", "CN"][index]}</span>
-            <span className={`font-display text-lg font-bold ${active ? "text-white" : "text-foreground"}`}>
+            <span className="calendar-day-number font-display text-base font-bold">
               {String(date.getDate()).padStart(2, "0")}
             </span>
             {(eventCounts.get(key) ?? 0) > 0 && (
               <span
                 aria-hidden="true"
-                className={`absolute bottom-1.5 h-1 w-1 rounded-full ${active ? "bg-white" : "bg-primary"}`}
+                className="absolute bottom-0.5 h-1 w-1 rounded-full bg-primary"
               />
             )}
           </button>

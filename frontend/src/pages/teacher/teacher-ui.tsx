@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { AlertCircle, CalendarDays, MapPin, Search } from "lucide-react";
+import { AlertCircle, CalendarDays, MapPin, Search, Users } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,22 +45,22 @@ export function ErrorNotice({ error, retry }: { error: unknown; retry?: () => vo
 export function SessionBadge({ status }: { status: "OPEN" | "CLOSED" }) {
   return (
     <span
-      className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${status === "OPEN" ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}
+      className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-semibold ${status === "OPEN" ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}
     >
-      {status === "OPEN" ? "Đang điểm danh" : "Đã kết thúc"}
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{status === "OPEN" ? "Đang điểm danh" : "Đã kết thúc"}
     </span>
   );
 }
 
 export function SessionHeading({ session }: { session: TeacherSession }) {
   return (
-    <div className="min-w-0 space-y-2">
+    <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-xl font-bold">{session.courseName || session.courseCode || "Buổi học"}</h2>
+        <h2 className="font-display text-xl font-bold tracking-tight">{session.courseName || session.courseCode || "Buổi học"}</h2>
         <SessionBadge status={session.status} />
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
-        <span className="font-semibold text-slate-900">{session.classCode}</span>
+        <span className="font-semibold text-brand-800">{[session.classCode, session.termLabel].filter(Boolean).join(" · ")}</span>
         <span className="inline-flex items-center gap-1.5">
           <CalendarDays aria-hidden="true" className="h-4 w-4" />
           {formatSchoolDate(session.date)} · Tiết {session.startTiet}–{session.endTiet}
@@ -75,27 +75,36 @@ export function SessionHeading({ session }: { session: TeacherSession }) {
   );
 }
 
-export function AttendanceStats({ records }: { records: AttendanceRow[]; closed: boolean }) {
+export function AttendanceStats({ records, closed, embedded = false }: { records: AttendanceRow[]; closed: boolean; embedded?: boolean }) {
   const present = records.filter((r) => r.status === "PRESENT" || r.status === "LATE").length;
+  const percentage = records.length ? Math.round(present / records.length * 100) : 0;
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 xl:grid-cols-5">
-      {[
-        { label: "Tổng sinh viên", value: records.length, color: "text-slate-950" },
-        { label: "Đã điểm danh", value: present, color: "text-emerald-700" },
-        { label: "Chưa điểm danh", value: records.filter((r) => r.status === "PENDING").length, color: "text-slate-700" },
-        { label: "Vắng", value: records.filter((r) => r.status === "ABSENT").length, color: "text-rose-700" },
-        { label: "Điểm danh lại", value: records.filter((r) => r.status === "RETRY").length, color: "text-amber-700" }
-      ].map((item) => (
-        <div key={item.label} className="workspace-panel p-3 sm:p-5">
-          <p className="text-xs text-slate-600 sm:text-sm">{item.label}</p>
-          <p className={`mt-1 text-3xl font-bold tabular-nums ${item.color}`}>{item.value}</p>
+    <section aria-label={closed ? "Tổng kết điểm danh" : "Tiến độ điểm danh"} className={`grid items-center gap-4 px-4 py-4 sm:px-5 xl:grid-cols-[minmax(230px,1fr)_minmax(0,1.2fr)] xl:gap-10 ${embedded ? "border-t" : "workspace-panel"}`}>
+      <div>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-sm font-semibold"><Users aria-hidden="true" className="size-4 text-primary" />Đã điểm danh</h2>
+          <span className="text-xs font-semibold text-emerald-800">{records.length ? `${percentage}%` : "—"}</span>
         </div>
-      ))}
-    </div>
+        <p className="mt-2 text-xs text-muted-foreground"><b className="font-display mr-1 text-3xl font-bold tracking-tight text-foreground">{present}</b> / {records.length} sinh viên</p>
+        <div aria-hidden="true" className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${percentage}%` }} /></div>
+      </div>
+      <dl className="grid grid-cols-3 divide-x border-t pt-4 xl:border-t-0 xl:pt-0">
+        {[
+          { label: "Chưa điểm danh", status: "PENDING", color: "text-slate-700" },
+          { label: "Vắng", status: "ABSENT", color: "text-rose-700" },
+          { label: "Điểm danh lại", status: "RETRY", color: "text-amber-700" }
+        ].map(({ label, status, color }) => (
+          <div key={status} className="flex flex-col-reverse justify-end gap-1 px-2 first:pl-0 sm:px-4">
+            <dt className="text-xs leading-5 text-muted-foreground">{label}</dt>
+            <dd className={`font-display text-2xl font-bold tabular-nums ${color}`}>{records.filter((r) => r.status === status).length}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
-export function AttendanceTable({ records, closed }: { records: AttendanceRow[]; closed: boolean }) {
+export function AttendanceTable({ records, closed, embedded = false }: { records: AttendanceRow[]; closed: boolean; embedded?: boolean }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("ALL");
   const [selectedImage, setSelectedImage] = useState<AttendanceRow | null>(null);
@@ -108,14 +117,14 @@ export function AttendanceTable({ records, closed }: { records: AttendanceRow[];
     );
   });
   const badge = (r: AttendanceRow) => (
-    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusStyles[r.status]}`}>
+    <span className={`inline-flex rounded-sm px-2 py-1 text-xs font-semibold ${statusStyles[r.status]}`}>
       {statusLabels[r.status]}
     </span>
   );
   const face = (r: AttendanceRow) =>
     r.faceConfidence == null ? "Chưa xác thực" : `${(r.faceConfidence * 100).toFixed(1)}%`;
   return (
-    <section className="overflow-hidden workspace-panel">
+    <section className={embedded ? "min-w-0 border-t" : "workspace-panel"}>
       <div className="space-y-4 p-4 sm:p-5">
         <div>
           <h2 className="font-bold">Danh sách sinh viên</h2>
@@ -145,7 +154,7 @@ export function AttendanceTable({ records, closed }: { records: AttendanceRow[];
             </label>
             <select
               id="attendance-status"
-              className="min-h-11 w-full rounded-md border border-input bg-white px-3 text-sm sm:w-48"
+              className="min-h-11 w-full rounded-lg border border-input bg-white px-3 text-sm sm:w-48"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >

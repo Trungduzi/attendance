@@ -13,8 +13,12 @@ public class CourseClass {
     private UUID id;
     @Column(name = "course_id", nullable = false)
     private UUID courseId;
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(nullable = false, length = 50)
     private String code;
+    private UUID termId;
+    private Integer capacity;
+    @Builder.Default private int warningPercent = 20;
+    private boolean archived;
     @Column(name = "teacher_id")
     private UUID teacherId;
     @Column(name = "created_at")

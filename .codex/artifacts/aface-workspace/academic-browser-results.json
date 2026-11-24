@@ -1,0 +1,27 @@
+{
+  "passed": 21,
+  "checks": [
+    "create academic term through UI",
+    "edit term through UI",
+    "new offering opens its management page",
+    "retake enrollment visible",
+    "offering semester cannot be silently changed",
+    "scoped timetable import accepted",
+    "manual reconciliation requires roster confirmation",
+    "manual report is accessible from class",
+    "session workbook downloads",
+    "matrix shows verified presence",
+    "withdrawal retains history in roster",
+    "withdrawal keeps historical attendance cell",
+    "audit trail visible",
+    "closed semester disables roster edits",
+    "reports no page overflow at 375",
+    "reports no page overflow at 768",
+    "reports no page overflow at 1024",
+    "reports no page overflow at 1440",
+    "administrative-class link filters exact class and cohort",
+    "student directory retains expected student",
+    "no browser runtime errors"
+  ],
+  "errors": []
+}
