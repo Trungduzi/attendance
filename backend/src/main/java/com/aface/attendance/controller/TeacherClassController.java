@@ -2,6 +2,11 @@ package com.aface.attendance.controller;
 
 import com.aface.attendance.dto.response.ApiResponse;
 import com.aface.attendance.service.TeacherClassService;
+import com.aface.attendance.service.TeacherAccessService;
+import com.aface.attendance.service.AttendancePolicyService;
+import com.aface.attendance.service.UniversityService;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import com.aface.attendance.service.TeacherStudentAttendanceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +25,31 @@ import java.util.UUID;
 public class TeacherClassController {
     private final TeacherClassService service;
     private final TeacherStudentAttendanceService studentAttendance;
+    private final TeacherAccessService access;
+    private final AttendancePolicyService policy;
+    private final UniversityService university;
+    private void requireRosterPermission(UUID classId) {
+        access.requireClass(classId);
+        if (!policy.get().isTeacherRosterManagementEnabled())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Quản trị viên chưa cho phép giảng viên thay đổi danh sách lớp.");
+    }
+    public record WithdrawalInput(String reason) {}
+    @GetMapping("/{id}/roster-permission")
+    public ApiResponse<Boolean> rosterPermission(@PathVariable UUID id) {
+        access.requireClass(id);
+        return ApiResponse.success(policy.get().isTeacherRosterManagementEnabled());
+    }
+    @PostMapping("/{id}/enrollments")
+    public ApiResponse<Map<String, Object>> enroll(@PathVariable UUID id, @RequestBody UniversityService.EnrollmentInput input) {
+        requireRosterPermission(id);
+        return ApiResponse.success(university.enroll(id, input));
+    }
+    @PatchMapping("/{id}/enrollments/{studentId}/withdraw")
+    public ApiResponse<Void> withdraw(@PathVariable UUID id, @PathVariable UUID studentId, @RequestBody WithdrawalInput input) {
+        requireRosterPermission(id);
+        university.withdraw(id, studentId, input.reason());
+        return ApiResponse.success(null);
+    }
     @GetMapping public ApiResponse<List<Map<String, Object>>> list() { return ApiResponse.success(service.list()); }
     @GetMapping("/{id}") public ApiResponse<Map<String, Object>> detail(@PathVariable UUID id) { return ApiResponse.success(service.detail(id)); }
     @GetMapping("/{classId}/students/{studentId}")

@@ -87,10 +87,10 @@ cd backend
 # ai-service
 cd ai-service
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8001
+uvicorn app.main:app --host 127.0.0.1 --port 8001
 
-# Kiểm tra /health: model_loaded và liveness_loaded phải đều là true.
-# Liveness dùng model MiniFASNetV2 có sẵn trong ai-service/models, chạy CPU local.
+# Kiểm tra /health: model_loaded, liveness_loaded, temporal_model_enabled đều true.
+# Liveness dùng MiniFASNetV2 và model video MTL có sẵn trong ai-service/models, chạy CPU local.
 # Có thể đặt LIVENESS_THRESHOLD (mặc định 0.5) trước khi chạy AI service.
 
 # frontend
@@ -143,3 +143,55 @@ aface-attendacne/
     ├── Dockerfile
     └── app/main.py
 ```
+
+## 8. Luồng quét điểm danh tự động
+
+Sinh viên chọn buổi học, quét QR bằng camera hoặc dán mã. Backend xác nhận đúng
+buổi, danh sách lớp và thời gian được phép trước khi cấp phiên quét 90 giây.
+Phiên này chỉ dùng một lần, gắn với tài khoản và buổi học; tạo phiên mới sẽ vô
+hiệu phiên cũ. Mỗi tài khoản được tạo tối đa 6 phiên trong 60 giây. Flyway tự
+chạy V16, V17 (phiên quét) và V18 (yêu cầu giảng viên kiểm tra) khi khởi động backend mới.
+
+Sau khi QR hợp lệ, GPS và hồ sơ sẵn sàng, camera trước tự ghi video khoảng
+2,4 giây, không thu âm, khi mặt nằm ổn định trong khung. Giao diện hiển thị
+tiến trình thu hình và hạn phiên; đây không phải phần trăm độ tin cậy AI. Camera
+được tắt khi gửi kết quả, chuyển trang hoặc ẩn tab. Lỗi xác thực được giữ trên
+trang để sinh viên biết cách thử lại; không tự gửi lại ảnh bằng phiên đã dùng.
+
+Backend nhận video qua `POST /api/attendance/check-video`, kiểm tra lại điều kiện
+buổi học trước và sau khi gọi AI. Server giải mã WebM/MP4, chọn 8 khung cách nhau
+250 ms và chạy InsightFace để đối chiếu hồ sơ, MiniFASNetV2 trên từng khung,
+cùng model video MTL (EfficientNet-B2 + TSM). Video tối đa 6 MiB, dài 1,9–4 giây,
+tối đa 1920 pixel mỗi chiều và 2,1 triệu pixel. Video lỗi, đóng băng, nhiều mặt,
+khác hồ sơ, AI thiếu model hoặc quá tải đều không được tự ghi có mặt.
+API JSON điểm danh cũ bị chặn để tránh bỏ qua bước xác thực video.
+
+Chỉ khi cả nhận diện và các kiểm tra liveness đạt, hệ thống mới tự ghi có mặt.
+Nếu khớp hồ sơ nhưng kiểm tra liveness chưa đạt, hệ thống tạo yêu cầu **chờ giảng viên
+kiểm tra**, chưa ghi có mặt. Sinh viên thấy trạng thái chờ ngay cả khi tải lại trang.
+Giảng viên xem yêu cầu trong phiên hoặc báo cáo lớp, mở popup mới tải ảnh và phải
+nhập lý do khi xác nhận có mặt hoặc đánh vắng. Quyền xem/duyệt được kiểm tra theo
+lớp phụ trách; quyết định lưu người duyệt, thời điểm, lý do và lịch sử điều chỉnh.
+Giảng viên cần đối chiếu thực tế; ảnh trong popup hỗ trợ kiểm tra danh tính,
+không tự chứng minh liveness. Sinh viên xem được lý do sau khi giảng viên xử lý.
+
+Video chỉ được dùng tạm khi suy luận rồi xóa; lưu một ảnh do server trích từ video
+để giảng viên kiểm tra, không nhận ảnh minh chứng riêng từ client. Danh sách trả
+metadata, ảnh có API riêng với quyền truy cập và `Cache-Control: no-store`.
+AI chạy local trong cùng container, API AI chỉ publish trên localhost;
+trình duyệt gọi backend đã xác thực. Model MTL được đóng gói cùng Docker,
+ONNX Runtime 1.20.1 hỗ trợ model IR 10. Cache InsightFace dùng volume riêng.
+`/health` phải trả `temporal_model_enabled: true`,
+`liveness_method: "minifasnet_v2_and_mtl_video"`, `uncertain_policy: "teacher_review"`.
+
+**Giới hạn của bản lab:** model video là model nghiên cứu, có thể chuyển người
+thật sang chờ duyệt và vẫn có nguy cơ bỏ sót giả mạo. Bộ mẫu công khai nhỏ chưa
+đủ để kết luận độ chính xác, camera web cũng không chứng minh nguồn hình đáng tin.
+Xem [kết quả và cách tái chạy thử nghiệm](ai-service/models/README.md).
+Không có tuyên bố đạt tiêu chuẩn ngân hàng hoặc chặn mọi ảnh/video phát lại.
+
+Với FE/BE chạy riêng trong VS Code: khởi động lại backend và AI sau khi cập
+nhật; frontend dev tự tải thay đổi. Với AI bằng Docker, cần Docker Desktop đang
+chạy rồi dùng `docker compose up -d --build ai-service`; lệnh `build` riêng chỉ
+tạo image và chưa thay container đang chạy. Toàn bộ stack Docker cần build cả
+frontend để nhận giao diện video và giới hạn tải lên Nginx mới.

@@ -18,7 +18,7 @@ class AttendanceAdjustmentServiceTest {
     final AttendanceAdjustmentRepository adjustments = mock(AttendanceAdjustmentRepository.class);
     final TeacherAccessService access = mock(TeacherAccessService.class);
     final AttendanceEventPublisher events = mock(AttendanceEventPublisher.class);
-    final AttendanceAdjustmentService service = new AttendanceAdjustmentService(sessions, records, enrollments, adjustments, access, events);
+    final AttendanceAdjustmentService service = new AttendanceAdjustmentService(sessions, records, enrollments, adjustments, access, events, mock(org.springframework.jdbc.core.JdbcTemplate.class));
     final UUID sessionId = UUID.randomUUID(), studentId = UUID.randomUUID(), classId = UUID.randomUUID(), actorId = UUID.randomUUID();
 
     @Test void savesCorrectionAndAuditWithoutDestroyingOriginalEvidence() {

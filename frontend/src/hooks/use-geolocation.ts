@@ -29,6 +29,7 @@ export function useGeolocation() {
         setLoading(false);
       },
       (err) => {
+        setPosition(null);
         let msg = err.message;
         if (err.code === 1) msg = "Bạn đã từ chối chia sẻ vị trí. Vui lòng bật GPS và cho phép truy cập.";
         if (err.code === 2) msg = "Không xác định được vị trí. Kiểm tra GPS/kết nối.";

@@ -4,6 +4,10 @@ import com.aface.attendance.entity.AttendanceRecord;
 import com.aface.attendance.entity.AttendanceImage;
 import com.aface.attendance.entity.Room;
 import com.aface.attendance.entity.User;
+import com.aface.attendance.entity.AttendanceSession;
+import com.aface.attendance.entity.Schedule;
+import com.aface.attendance.entity.Student;
+import jakarta.persistence.EntityManager;
 import com.aface.attendance.repository.*;
 import com.aface.attendance.util.QrTokenUtil;
 import lombok.RequiredArgsConstructor;
@@ -13,9 +17,16 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
+import java.util.Objects;
+import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
@@ -35,25 +46,113 @@ public class AttendanceService {
     private final FaceService faceService;
     private final AttendanceEventPublisher events;
     private final AttendancePolicyService policy;
+    private final AttendanceReviewService reviews;
+    private final PlatformTransactionManager transactionManager;
+    private final EntityManager entityManager;
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> validateQr(UUID scheduleId, String qrToken) {
+        if (scheduleId == null || qrToken == null || qrToken.isBlank())
+            throw new IllegalArgumentException("Vui lòng chọn buổi học và cung cấp mã điểm danh.");
+        UUID sessionId;
+        try { sessionId = qrTokenUtil.validateAndGetSessionId(qrToken); }
+        catch (Exception e) { throw new IllegalArgumentException("Mã điểm danh không hợp lệ hoặc đã hết hạn. Vui lòng quét lại."); }
+        var session = sessionRepo.findById(sessionId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên điểm danh."));
+        if (!scheduleId.equals(session.getScheduleId())) throw new IllegalArgumentException("Mã QR không thuộc buổi học đã chọn.");
+        if (!"OPEN".equals(session.getStatus())) throw new IllegalArgumentException("Phiên điểm danh đã đóng.");
+        var schedule = scheduleRepo.findById(scheduleId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lịch học."));
+        policy.requireAttendance(schedule, session);
+        if (!qrToken.equals(session.getQrTokenHash()) || session.getQrExpiresAt() == null || !session.getQrExpiresAt().isAfter(java.time.Instant.now()))
+            throw new IllegalArgumentException("Mã điểm danh đã hết hạn hoặc đã được thay đổi. Vui lòng quét lại.");
+        UUID studentId = getCurrentStudentId();
+        if (studentId == null || !(session.isRosterFrozen() ? recordRepo.existsBySessionIdAndStudentId(sessionId, studentId) : enrollmentRepo.existsByStudentIdAndCourseClassId(studentId, session.getCourseClassId())))
+            throw new IllegalArgumentException("Bạn không thuộc lớp học phần này.");
+        var previous = recordRepo.findBySessionIdAndStudentId(sessionId, studentId).orElse(null);
+        if(reviews.pending(sessionId,studentId)) throw new IllegalArgumentException("Yêu cầu đang chờ giảng viên kiểm tra. Vui lòng chờ kết quả.");
+        if (previous != null && !"RETRY".equals(previous.getStatus())) {
+            if (Boolean.TRUE.equals(previous.getManualOverride()))
+                throw new IllegalArgumentException("Giảng viên đã điều chỉnh kết quả điểm danh. Vui lòng liên hệ giảng viên.");
+            if (!"ABSENT".equals(previous.getStatus())) throw new IllegalArgumentException("Bạn đã điểm danh rồi.");
+        }
+        return Map.of("valid", true, "expiresAt", session.getQrExpiresAt(), "sessionId", sessionId);
+    }
 
     @Transactional
     public Map<String, Object> check(UUID scheduleId, String qrToken, Double lat, Double lng, String deviceInfo, Boolean isMockLocation, String imageBase64) {
+        return checkInternal(scheduleId, qrToken, null, lat, lng, deviceInfo, isMockLocation, imageBase64, null, null);
+    }
+
+    @Transactional
+    public Map<String, Object> checkScan(UUID scheduleId, UUID sessionId, Double lat, Double lng, String deviceInfo, Boolean isMockLocation, List<String> frames) {
+        if (frames == null || frames.size() < 3 || frames.size() > 5 || frames.stream().anyMatch(frame -> frame == null || frame.isBlank() || frame.length() > 1500000)
+                || frames.stream().distinct().count() < 3)
+            throw new IllegalArgumentException("Không nhận được chuỗi ảnh hợp lệ. Vui lòng quét lại.");
+        return checkInternal(scheduleId, null, sessionId, lat, lng, deviceInfo, isMockLocation, frames.get(frames.size() / 2), frames, null);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Map<String,Object> checkVideo(UUID scheduleId,UUID sessionId,Double lat,Double lng,String deviceInfo,Boolean isMockLocation,org.springframework.web.multipart.MultipartFile video) {
+        if(video==null||video.isEmpty()||video.getSize()>6*1024*1024) throw new IllegalArgumentException("Video trống hoặc vượt 6 MB");
+        var preflight = transaction(true).execute(status -> {
+            // OpenEntityManagerInView can retain entities between transactions in one request.
+            entityManager.clear();
+            try {
+                var context = validateAttempt(scheduleId, null, sessionId, lat, lng, isMockLocation, false);
+                return snapshot(context);
+            } finally {
+                entityManager.clear();
+            }
+        });
+        // Network/model work must not hold the class session lock or a database transaction.
+        var verified = faceService.verifyVideo(video);
+        return transaction(false).execute(status -> {
+            entityManager.clear();
+            var context = validateAttempt(scheduleId, null, sessionId, lat, lng, isMockLocation, true);
+            if (!Objects.equals(preflight, snapshot(context)))
+                throw new IllegalArgumentException("Phiên hoặc yêu cầu điểm danh đã thay đổi trong lúc xác thực. Vui lòng quét lại.");
+            return finishAttempt(context, lat, lng, deviceInfo, null, null, verified);
+        });
+    }
+
+    private TransactionTemplate transaction(boolean readOnly) {
+        var transaction = new TransactionTemplate(transactionManager);
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        transaction.setReadOnly(readOnly);
+        return transaction;
+    }
+
+    private record AttendanceContext(AttendanceSession session, Schedule schedule, Student student,
+                                     AttendanceRecord previous, Double distanceM) {}
+    private record VideoAttempt(UUID studentId, Instant manualUpdatedAt, int reopenCount, Instant reopenedAt) {}
+
+    private VideoAttempt snapshot(AttendanceContext context) {
+        return new VideoAttempt(context.student().getId(), context.previous() == null ? null : context.previous().getManualUpdatedAt(),
+                context.session().getReopenCount(), context.session().getReopenedAt());
+    }
+
+    private Map<String, Object> checkInternal(UUID scheduleId, String qrToken, UUID authorizedSessionId, Double lat, Double lng, String deviceInfo, Boolean isMockLocation, String imageBase64, List<String> frames, org.springframework.web.multipart.MultipartFile unusedVideo) {
+        var context = validateAttempt(scheduleId, qrToken, authorizedSessionId, lat, lng, isMockLocation, true);
+        return finishAttempt(context, lat, lng, deviceInfo, imageBase64, frames, null);
+    }
+
+    private AttendanceContext validateAttempt(UUID scheduleId, String qrToken, UUID authorizedSessionId,
+            Double lat, Double lng, Boolean isMockLocation, boolean lockSession) {
         if (scheduleId == null) throw new IllegalArgumentException("Vui lòng chọn buổi học trước khi điểm danh");
         // 1. QR/Session - docx:5.4 bước 1
-        UUID sessionId;
-        try {
-            sessionId = qrTokenUtil.validateAndGetSessionId(qrToken);
-        } catch (Exception e) {
-            throw new IllegalArgumentException("QR không hợp lệ hoặc hết hạn: " + e.getMessage());
+        UUID sessionId = authorizedSessionId;
+        if (sessionId == null) {
+            try { sessionId = qrTokenUtil.validateAndGetSessionId(qrToken); }
+            catch (Exception e) { throw new IllegalArgumentException("QR không hợp lệ hoặc hết hạn: " + e.getMessage()); }
         }
-        var session = sessionRepo.findByIdForUpdate(sessionId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên điểm danh"));
+        var session = (lockSession ? sessionRepo.findByIdForUpdate(sessionId) : sessionRepo.findById(sessionId))
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên điểm danh"));
         if (!scheduleId.equals(session.getScheduleId())) throw new IllegalArgumentException("Mã QR không thuộc buổi học đã chọn. Vui lòng dùng mã của đúng buổi học.");
         if (!"OPEN".equals(session.getStatus())) throw new IllegalArgumentException("Phiên đã đóng, không thể điểm danh");
         var schedule = scheduleRepo.findById(session.getScheduleId())
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lịch học"));
         policy.requireAttendance(schedule, session);
-        if (!qrToken.equals(session.getQrTokenHash()) || session.getQrExpiresAt() == null
-                || !session.getQrExpiresAt().isAfter(java.time.Instant.now())) {
+        if (authorizedSessionId == null && (!qrToken.equals(session.getQrTokenHash()) || session.getQrExpiresAt() == null
+                || !session.getQrExpiresAt().isAfter(java.time.Instant.now()))) {
             throw new IllegalArgumentException("Mã điểm danh đã hết hạn hoặc được thay mới. Vui lòng dùng mã đang hiển thị.");
         }
         // 2. Enrollment - docx:5.4 bước 2
@@ -69,8 +168,7 @@ public class AttendanceService {
             throw new IllegalArgumentException("Giảng viên đã điều chỉnh kết quả điểm danh. Vui lòng liên hệ giảng viên.");
         if (previous != null && !"ABSENT".equals(previous.getStatus()) && !retry)
             throw new IllegalArgumentException("Bạn đã điểm danh rồi");
-        if (retry && (imageBase64 == null || imageBase64.isBlank()))
-            throw new IllegalArgumentException("Giảng viên yêu cầu điểm danh lại. Vui lòng chụp và gửi ảnh khuôn mặt mới.");
+        if(reviews.pending(sessionId,studentId)) throw new IllegalArgumentException("Yêu cầu đang chờ giảng viên kiểm tra.");
         // 3. GPS - docx:5.4 bước 3 - geofencing room.radius_m
         Double distanceM = null;
         // Resolve room via schedule -> roomId
@@ -83,21 +181,50 @@ public class AttendanceService {
             distanceM = gpsResult.getDistanceM();
         }
 
+        return new AttendanceContext(session, schedule, student, previous, distanceM);
+    }
+
+    private Map<String, Object> finishAttempt(AttendanceContext context, Double lat, Double lng, String deviceInfo,
+            String imageBase64, List<String> frames, Map<String, Object> verifiedVideo) {
+        var session = context.session();
+        var sessionId = session.getId();
+        var schedule = context.schedule();
+        var student = context.student();
+        var studentId = student.getId();
+        var previous = context.previous();
+        var distanceM = context.distanceM();
+        boolean retry = previous != null && "RETRY".equals(previous.getStatus());
+        if (verifiedVideo == null && retry && (imageBase64 == null || imageBase64.isBlank()))
+            throw new IllegalArgumentException("Giảng viên yêu cầu điểm danh lại. Vui lòng chụp và gửi ảnh khuôn mặt mới.");
+
         // 4. Liveness + 5. Face are mandatory for attendance, including direct API calls.
-        if (imageBase64 == null || imageBase64.isBlank())
+        if (verifiedVideo == null && (imageBase64 == null || imageBase64.isBlank()))
             throw new IllegalArgumentException("Vui lòng chụp và gửi ảnh khuôn mặt để điểm danh.");
         Double faceConfidence = null;
         Boolean livenessPassed = null;
         byte[] attendanceImage = null;
-        if (imageBase64 != null && !imageBase64.isBlank()) {
+        if(verifiedVideo != null) {
+            var verified=verifiedVideo;
+            policy.requireAttendance(schedule,session);
+            attendanceImage=(byte[])verified.get("image");
+            faceConfidence=((Number)verified.get("confidence")).doubleValue();
+            if(Boolean.TRUE.equals(verified.get("reviewRequired"))) return reviews.submit(sessionId,studentId,attendanceImage,faceConfidence);
+            if(!Boolean.TRUE.equals(verified.get("passed"))) throw new IllegalArgumentException("Chưa xác thực được video");
+            livenessPassed=true;
+        } else if (imageBase64 != null && !imageBase64.isBlank()) {
             attendanceImage = faceService.normalizeAttendanceImage(imageBase64);
             // liveness first
-            var liveRes = faceService.livenessByBase64(imageBase64);
-            livenessPassed = Boolean.TRUE.equals(liveRes.get("skipped")) ? null : Boolean.TRUE.equals(liveRes.get("passed"));
-            // verify face (throws if not matched)
-            var verifyRes = faceService.verifyByBase64(imageBase64);
-            Object conf = verifyRes.get("confidence");
-            faceConfidence = conf instanceof Number n ? n.doubleValue() : null;
+            if (frames != null) {
+                var result = faceService.verifySequence(frames);
+                livenessPassed = true;
+                faceConfidence = ((Number) result.get("confidence")).doubleValue();
+            } else {
+                var liveRes = faceService.livenessByBase64(imageBase64);
+                livenessPassed = Boolean.TRUE.equals(liveRes.get("skipped")) ? null : Boolean.TRUE.equals(liveRes.get("passed"));
+                var verifyRes = faceService.verifyByBase64(imageBase64);
+                Object conf = verifyRes.get("confidence");
+                faceConfidence = conf instanceof Number n ? n.doubleValue() : null;
+            }
         }
 
         // 6. Check trùng - docx:6

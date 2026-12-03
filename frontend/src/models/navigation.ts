@@ -6,6 +6,7 @@ import {
   CalendarRange,
   Camera,
   FileSpreadsheet,
+  ClipboardList,
   GraduationCap,
   History,
   LayoutDashboard,
@@ -54,11 +55,13 @@ export const adminNav: NavItem[] = [
 export const teacherNav: NavItem[] = [
   { label: "Lịch dạy", path: "/teacher", icon: CalendarDays, section: "Giảng dạy" },
   { label: "Lớp học phần", path: "/teacher/classes", icon: BookOpen },
-  { label: "Báo cáo lớp", path: "/teacher/reports", icon: BarChart3 }
+  { label: "Báo cáo lớp", path: "/teacher/reports", icon: BarChart3 },
+  { label: "\u0110\u01a1n v\u00e0 khi\u1ebfu n\u1ea1i", path: "/teacher/requests", icon: ClipboardList }
 ];
 
 export const studentNav: NavItem[] = [
   { label: "Lịch học", path: "/student", icon: CalendarDays, section: "Học tập" },
   { label: "Điểm danh", path: "/student/attend", icon: ScanLine },
+  { label: "\u0110\u01a1n v\u00e0 khi\u1ebfu n\u1ea1i", path: "/student/requests", icon: ClipboardList },
   { label: "Kiểm tra khuôn mặt", path: "/student/face-enroll", icon: Camera }
 ];

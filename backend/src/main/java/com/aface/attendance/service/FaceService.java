@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.*;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -46,7 +47,47 @@ public class FaceService {
     @Value("${app.face.liveness-enabled:true}")
     private boolean livenessEnabled;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = createAiClient();
+
+    private static RestTemplate createAiClient() {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3_000);
+        factory.setReadTimeout(60_000);
+        return new RestTemplate(factory);
+    }
+
+    private ResponseStatusException invalidAiResponse() {
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI trả về dữ liệu không hợp lệ");
+    }
+
+    private double finiteScore(Map<String, Object> response, String key, double minimum) {
+        if (!(response.get(key) instanceof Number value) || !Double.isFinite(value.doubleValue())
+                || value.doubleValue() < minimum || value.doubleValue() > 1) throw invalidAiResponse();
+        return value.doubleValue();
+    }
+
+    private boolean facePassed(Map<String, Object> response) {
+        if (!(response.get("passed") instanceof Boolean)) throw invalidAiResponse();
+        double confidence = finiteScore(response, "confidence", -1);
+        if (!Double.isFinite(faceThreshold) || faceThreshold <= 0 || faceThreshold >= 1) throw invalidAiResponse();
+        return Boolean.TRUE.equals(response.get("passed")) && confidence > faceThreshold;
+    }
+
+    private List<Double> validatedEmbedding(Map<String, Object> response) {
+        if (!Boolean.TRUE.equals(response.get("face_detected"))
+                || !(response.get("embedding") instanceof List<?> vector) || vector.size() != 512)
+            throw invalidAiResponse();
+        List<Double> result = new ArrayList<>(512);
+        double norm = 0;
+        for (Object item : vector) {
+            if (!(item instanceof Number number) || !Double.isFinite(number.doubleValue())) throw invalidAiResponse();
+            double value = number.doubleValue();
+            norm += value * value;
+            result.add(value);
+        }
+        if (!Double.isFinite(norm) || norm < 1e-24) throw invalidAiResponse();
+        return result;
+    }
 
     public Map<String, Object> getStatus() {
         UUID studentId = getCurrentStudentId();
@@ -63,11 +104,10 @@ public class FaceService {
         if (fp.getEmbedding() == null) throw new IllegalArgumentException("Chưa có embedding");
         byte[] bytes = decodeBase64(base64);
         Map<String, Object> aiRes = callAiVerifyBytes(bytes, fp.getEmbedding());
-        Double confidence = aiRes.get("confidence") instanceof Number n ? n.doubleValue() : 0.0;
-        Boolean passed = (Boolean) aiRes.get("passed");
-        if (passed == null) passed = confidence != null && confidence > faceThreshold;
+        boolean passed = facePassed(aiRes);
+        double confidence = finiteScore(aiRes, "confidence", -1);
         if (!passed) throw new IllegalArgumentException(String.format("Khuôn mặt không khớp (confidence %.2f, yêu cầu >%.2f)", confidence, faceThreshold));
-        return Map.of("verified", passed, "confidence", confidence != null ? confidence : 0.0);
+        return Map.of("verified", passed, "confidence", confidence);
     }
 
     public double verifyConfidenceByBase64(String base64) {
@@ -77,25 +117,124 @@ public class FaceService {
         return c instanceof Number n ? n.doubleValue() : 0.0;
     }
 
+    public Map<String, Object> verifySequence(List<String> frames) {
+        if (!livenessEnabled) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Kiểm tra người thật chưa được bật.");
+        if (frames == null || frames.size() < 3 || frames.size() > 5)
+            throw new IllegalArgumentException("Cần từ 3 đến 5 khung hình để xác thực.");
+        UUID studentId = getCurrentStudentId();
+        if (studentId == null) throw new IllegalArgumentException("Không xác định được sinh viên");
+        FaceProfile profile = faceRepo.findById(studentId).orElseThrow(() -> new IllegalArgumentException("Chưa đăng ký khuôn mặt"));
+        if (profile.getEmbedding() == null) throw new IllegalArgumentException("Chưa có hồ sơ khuôn mặt");
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        Set<String> uniqueFrames = new HashSet<>();
+        for (String frame : frames) {
+            byte[] bytes = decodeBase64(frame, 1_200_000);
+            // Compare decoded bytes, so whitespace or a different data-URL prefix cannot bypass this check.
+            if (!uniqueFrames.add(Base64.getEncoder().encodeToString(bytes)))
+                throw new IllegalArgumentException("Camera gửi khung hình trùng nhau. Vui lòng quét lại.");
+            body.add("files", new ByteArrayResource(bytes) { @Override public String getFilename() { return "face.jpg"; } });
+        }
+        body.add("reference_embedding", profile.getEmbedding());
+        HttpHeaders headers = new HttpHeaders(); headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        Map<String, Object> result;
+        try {
+            result = restTemplate.postForEntity(aiBaseUrl + "/verify-sequence", new HttpEntity<>(body, headers), Map.class).getBody();
+        } catch (HttpClientErrorException e) {
+            if (e.getStatusCode().value() == 400 || e.getStatusCode().value() == 422)
+                throw new IllegalArgumentException("Ảnh không hợp lệ hoặc phải có đúng một khuôn mặt. Vui lòng quét lại.");
+            throw aiUnavailable("xác thực khuôn mặt", e);
+        } catch (Exception e) { throw aiUnavailable("xác thực khuôn mặt", e); }
+        if (result == null || !(result.get("passed") instanceof Boolean))
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI trả về dữ liệu không hợp lệ");
+        if (!Boolean.TRUE.equals(result.get("passed"))) {
+            if ("face_mismatch".equals(result.get("reason"))) throw new IllegalArgumentException("Khuôn mặt không khớp với hồ sơ. Vui lòng thử lại.");
+            if ("duplicate_frames".equals(result.get("reason"))) throw new IllegalArgumentException("Camera gửi khung hình trùng nhau. Vui lòng mở lại camera và quét lại.");
+            if ("inconsistent_frames".equals(result.get("reason"))) throw new IllegalArgumentException("Chuỗi ảnh camera không liên tục. Vui lòng giữ nguyên camera và quét lại.");
+            throw new IllegalArgumentException("Không xác thực được người thật. Vui lòng nhìn thẳng, đủ sáng và thử lại.");
+        }
+        if (!(result.get("frames_checked") instanceof Number count) || count.doubleValue() != frames.size())
+            throw invalidAiResponse();
+        finiteScore(result, "liveness_score", 0);
+        if (!facePassed(result)) throw new IllegalArgumentException("Khuôn mặt không khớp với hồ sơ. Vui lòng thử lại.");
+        return result;
+    }
+
+    public Map<String,Object> verifyVideo(MultipartFile video) {
+        if (!livenessEnabled) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Kiểm tra người thật chưa được bật.");
+        if (video==null || video.isEmpty() || video.getSize()>6*1024*1024) throw new IllegalArgumentException("Video trống hoặc vượt 6 MB");
+        UUID studentId=getCurrentStudentId();
+        if(studentId==null) throw new IllegalArgumentException("Không xác định được sinh viên");
+        var profile=faceRepo.findById(studentId).orElseThrow(()->new IllegalArgumentException("Chưa có hồ sơ khuôn mặt"));
+        MultiValueMap<String,Object> body=new LinkedMultiValueMap<>();
+        try {
+            body.add("file",new ByteArrayResource(video.getBytes()) { @Override public String getFilename(){return "capture.webm";} });
+        } catch(java.io.IOException e) {throw new IllegalArgumentException("Không đọc được video");}
+        body.add("reference_embedding",profile.getEmbedding());
+        HttpHeaders headers=new HttpHeaders();headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        Map<String,Object> result;
+        try {
+            result=restTemplate.postForEntity(aiBaseUrl+"/verify-video",new HttpEntity<>(body,headers),Map.class).getBody();
+        } catch(HttpClientErrorException e) {
+            if(e.getStatusCode().value()==400 || e.getStatusCode().value()==422) throw new IllegalArgumentException("Video chưa hợp lệ. Giữ một khuôn mặt trong khung khoảng 3 giây và thử lại.");
+            throw aiUnavailable("xác thực video",e);
+        } catch(Exception e) {throw aiUnavailable("xác thực video",e);}
+        if(result==null || !(result.get("passed") instanceof Boolean passed)) throw invalidAiResponse();
+        boolean review=Boolean.TRUE.equals(result.get("review_required"));
+        if(!passed && !review) {
+            if("face_mismatch".equals(result.get("reason"))) throw new IllegalArgumentException("Khuôn mặt không khớp với hồ sơ.");
+            throw new IllegalArgumentException("Video không hợp lệ hoặc camera bị đứng hình. Vui lòng quét lại.");
+        }
+        if(passed==review || (review && !"review_required".equals(result.get("reason")))) throw invalidAiResponse();
+        if(!(result.get("frames_checked") instanceof Number count) || count.doubleValue()!=8) throw invalidAiResponse();
+        double confidence=finiteScore(result,"confidence",-1), live=finiteScore(result,"liveness_score",0);
+        if(!Double.isFinite(faceThreshold)||faceThreshold<=0||faceThreshold>=1) throw invalidAiResponse();
+        if(confidence<=faceThreshold) throw new IllegalArgumentException("Khuôn mặt không khớp với hồ sơ.");
+        if(!(result.get("temporal_scores") instanceof Map<?,?> temporal)) throw invalidAiResponse();
+        double[] limits={.6,.6,.8}; int index=0;
+        for(String key:List.of("deepfake","spoof","temporal")) {
+            Object value=temporal.get(key);
+            if(!(value instanceof Number n)||!Double.isFinite(n.doubleValue())||n.doubleValue()<0||n.doubleValue()>1) throw invalidAiResponse();
+            if(passed && n.doubleValue()>=limits[index]) throw invalidAiResponse();
+            index++;
+        }
+        if(passed && live<.5) throw invalidAiResponse();
+        if(!(result.get("review_image") instanceof String photo)||photo.length()>1_600_256) throw invalidAiResponse();
+        return Map.of("passed",passed,"reviewRequired",review,"confidence",confidence,"image",normalizeAttendanceImage(photo));
+    }
+
     public Map<String, Object> livenessByBase64(String base64) {
         return checkLiveness(decodeBase64(base64));
     }
 
     private Map<String, Object> checkLiveness(byte[] bytes) {
-        if (!livenessEnabled) return Map.of("passed", true, "skipped", true, "enabled", false);
+        if (!livenessEnabled) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Kiểm tra người thật chưa được bật.");
         Map<String, Object> aiRes = callAiLivenessBytes(bytes);
-        Boolean passed = (Boolean) aiRes.get("passed");
-        if (passed == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ liveness trả về dữ liệu không hợp lệ");
+        if (!(aiRes.get("passed") instanceof Boolean passed)) throw invalidAiResponse();
+        finiteScore(aiRes, "score", 0);
         if (!Boolean.TRUE.equals(passed)) throw new IllegalArgumentException("Liveness thất bại - vui lòng thử lại (nhìn thẳng, đủ sáng)");
         return aiRes;
     }
 
     private byte[] decodeBase64(String base64) {
+        return decodeBase64(base64, 10 * 1024 * 1024);
+    }
+
+    private byte[] decodeBase64(String base64, int maximumBytes) {
         if (base64 == null || base64.isBlank()) throw new IllegalArgumentException("Ảnh khuôn mặt không được trống");
+        if (base64.length() > ((long) maximumBytes + 2) / 3 * 4 + 256)
+            throw new IllegalArgumentException("Ảnh khuôn mặt vượt kích thước cho phép");
         String clean = base64;
-        if (clean.contains(",")) clean = clean.substring(clean.indexOf(",") + 1);
+        if (clean.startsWith("data:")) {
+            int separator = clean.indexOf(',');
+            if (separator < 0 || !clean.substring(0, separator).matches("data:image/(jpeg|jpg|png|webp);base64"))
+                throw new IllegalArgumentException("Định dạng ảnh khuôn mặt không hợp lệ");
+            clean = clean.substring(separator + 1);
+        }
         clean = clean.trim().replaceAll("\\s", "");
-        try { return Base64.getDecoder().decode(clean); } catch (Exception e) { throw new IllegalArgumentException("Ảnh base64 không hợp lệ"); }
+        byte[] bytes;
+        try { bytes = Base64.getDecoder().decode(clean); } catch (IllegalArgumentException e) { throw new IllegalArgumentException("Ảnh base64 không hợp lệ"); }
+        if (bytes.length == 0 || bytes.length > maximumBytes) throw new IllegalArgumentException("Ảnh khuôn mặt trống hoặc vượt kích thước cho phép");
+        return bytes;
     }
 
     private Map<String, Object> callAiVerifyBytes(byte[] bytes, String storedEmbedding) {
@@ -195,11 +334,7 @@ public class FaceService {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy MSSV"));
         byte[] reference = normalizeReferenceImage(bytes);
         Map<String, Object> aiRes = callAiEnrollBytes(bytes, filename);
-        @SuppressWarnings("unchecked")
-        List<Double> embedding = (List<Double>) aiRes.get("embedding");
-        if (embedding == null || embedding.isEmpty() || !Boolean.TRUE.equals(aiRes.get("face_detected"))) {
-            throw new IllegalArgumentException("Không phát hiện được đúng một khuôn mặt rõ nét");
-        }
+        List<Double> embedding = validatedEmbedding(aiRes);
         try {
             String embeddingJson = objectMapper.writeValueAsString(embedding);
             FaceProfile fp = faceRepo.findById(student.getId()).orElse(FaceProfile.builder().studentId(student.getId()).build());
@@ -224,9 +359,7 @@ public class FaceService {
         catch (java.io.IOException e) { throw new IllegalArgumentException("Không đọc được ảnh khuôn mặt", e); }
         // Gọi AI /enroll
         Map<String, Object> aiRes = callAiEnroll(file);
-        @SuppressWarnings("unchecked")
-        List<Double> embedding = (List<Double>) aiRes.get("embedding");
-        if (embedding == null || embedding.isEmpty()) throw new IllegalArgumentException("Không phát hiện khuôn mặt");
+        List<Double> embedding = validatedEmbedding(aiRes);
 
         boolean faceDetected = Boolean.TRUE.equals(aiRes.get("face_detected"));
         if (!faceDetected) throw new IllegalArgumentException("Không phát hiện khuôn mặt, vui lòng chụp rõ hơn");
@@ -246,12 +379,20 @@ public class FaceService {
     private byte[] normalizeReferenceImage(byte[] bytes) {
         if (bytes == null || bytes.length == 0 || bytes.length > 10 * 1024 * 1024)
             throw new IllegalArgumentException("Ảnh trống hoặc vượt 10 MB");
-        try (var input = new java.io.ByteArrayInputStream(bytes); var output = new java.io.ByteArrayOutputStream()) {
-            var image = javax.imageio.ImageIO.read(input);
-            if (image == null) throw new IllegalArgumentException("Ảnh không hợp lệ, vui lòng chọn ảnh JPG hoặc PNG");
-            int width = image.getWidth(), height = image.getHeight();
-            if (width < 1 || height < 1 || (long) width * height > 40_000_000L)
-                throw new IllegalArgumentException("Kích thước ảnh không hợp lệ");
+        try (var input = javax.imageio.ImageIO.createImageInputStream(new java.io.ByteArrayInputStream(bytes)); var output = new java.io.ByteArrayOutputStream()) {
+            var readers = javax.imageio.ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) throw new IllegalArgumentException("Ảnh không hợp lệ, vui lòng chọn ảnh JPG hoặc PNG");
+            var reader = readers.next();
+            java.awt.image.BufferedImage image;
+            int width, height;
+            try {
+                reader.setInput(input);
+                width = reader.getWidth(0); height = reader.getHeight(0);
+                // Validate headers before allocating decoded image buffers.
+                if (width < 1 || height < 1 || width > 4096 || height > 4096 || (long) width * height > 12_000_000L)
+                    throw new IllegalArgumentException("Kích thước ảnh vượt giới hạn 4096 pixel mỗi chiều hoặc 12 triệu pixel");
+                image = reader.read(0);
+            } finally { reader.dispose(); }
             var rgb = new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_RGB);
             var graphics = rgb.createGraphics();
             try { graphics.setColor(java.awt.Color.WHITE); graphics.fillRect(0, 0, width, height); graphics.drawImage(image, 0, 0, null); }
@@ -280,11 +421,8 @@ public class FaceService {
         catch (java.io.IOException e) { throw new IllegalArgumentException("Không đọc được ảnh khuôn mặt", e); }
         checkLiveness(bytes);
         Map<String, Object> aiRes = callAiVerifyBytes(bytes, fp.getEmbedding());
-        Double confidence = aiRes.get("confidence") instanceof Number n ? n.doubleValue() : 0.0;
-        Boolean passed = (Boolean) aiRes.get("passed");
-        if (passed == null) passed = confidence != null && confidence > 0.45;
-
-        return Map.of("verified", passed, "confidence", confidence != null ? confidence : 0.0);
+        boolean passed = facePassed(aiRes);
+        return Map.of("verified", passed, "confidence", finiteScore(aiRes, "confidence", -1));
     }
 
     private Map<String, Object> callAiEnroll(MultipartFile file) {

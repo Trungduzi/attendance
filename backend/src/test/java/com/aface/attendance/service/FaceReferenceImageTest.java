@@ -33,7 +33,7 @@ class FaceReferenceImageTest {
         ReflectionTestUtils.setField(service, "aiBaseUrl", "http://ai");
         var id = UUID.randomUUID();
         when(students.findByMssv("SV001")).thenReturn(Optional.of(Student.builder().id(id).mssv("SV001").build()));
-        when(ai.postForEntity(anyString(), any(), eq(Map.class))).thenReturn(ResponseEntity.ok(Map.of("embedding", List.of(0.1, 0.2), "face_detected", true)));
+        when(ai.postForEntity(anyString(), any(), eq(Map.class))).thenReturn(ResponseEntity.ok(Map.of("embedding", java.util.Collections.nCopies(512, 0.1), "face_detected", true)));
         var output = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", output);
         var file = new MockMultipartFile("file", "face.png", "image/png", output.toByteArray());
@@ -51,5 +51,37 @@ class FaceReferenceImageTest {
         var file = new MockMultipartFile("file", "face.jpg", "image/jpeg", new byte[]{1, 2, 3});
         assertThrows(IllegalArgumentException.class, () -> service.enrollForMssv("SV001", file));
         verifyNoInteractions(profiles, images);
+    }
+
+    @Test void malformedEmbeddingCannotOverwriteProfileOrReference() throws Exception {
+        var profiles = mock(FaceProfileRepository.class);
+        var images = mock(FaceReferenceImageRepository.class);
+        var students = mock(StudentRepository.class);
+        var service = new FaceService(profiles, images, students, new ObjectMapper());
+        var ai = mock(RestTemplate.class);
+        ReflectionTestUtils.setField(service, "restTemplate", ai);
+        ReflectionTestUtils.setField(service, "aiBaseUrl", "http://ai");
+        when(students.findByMssv("SV001")).thenReturn(Optional.of(Student.builder().id(UUID.randomUUID()).build()));
+        var output = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB), "png", output);
+        var file = new MockMultipartFile("file", "face.png", "image/png", output.toByteArray());
+        for (var vector : List.of(List.of(0.1, 0.2), java.util.Collections.nCopies(512, Double.NaN), java.util.Collections.nCopies(512, 0.0))) {
+            when(ai.postForEntity(anyString(), any(), eq(Map.class))).thenReturn(ResponseEntity.ok(Map.of("embedding", vector, "face_detected", true)));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.enrollForMssv("SV001", file));
+        }
+        verifyNoInteractions(profiles, images);
+    }
+
+    @Test void oversizedDimensionsAreRejectedBeforeInference() throws Exception {
+        var students = mock(StudentRepository.class);
+        var service = new FaceService(mock(FaceProfileRepository.class), mock(FaceReferenceImageRepository.class), students, new ObjectMapper());
+        var ai = mock(RestTemplate.class);
+        ReflectionTestUtils.setField(service, "restTemplate", ai);
+        when(students.findByMssv("SV001")).thenReturn(Optional.of(Student.builder().id(UUID.randomUUID()).build()));
+        var output = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(5000, 10, BufferedImage.TYPE_INT_RGB), "png", output);
+        var file = new MockMultipartFile("file", "face.png", "image/png", output.toByteArray());
+        assertThrows(IllegalArgumentException.class, () -> service.enrollForMssv("SV001", file));
+        verifyNoInteractions(ai);
     }
 }

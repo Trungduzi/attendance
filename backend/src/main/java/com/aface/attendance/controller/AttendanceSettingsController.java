@@ -11,9 +11,12 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AttendanceSettingsController {
     private final AttendancePolicyService policy;
-    public record SettingsRequest(Boolean manualOpenEnabled, Integer minutesBeforeStart, Integer minutesAfterStart, Boolean reopenEnabled, Integer reopenWithinDays, Integer reopenDurationMinutes, Integer maxReopens) {}
+    public record SettingsRequest(Boolean manualOpenEnabled, Integer minutesBeforeStart, Integer minutesAfterStart, Boolean reopenEnabled, Integer reopenWithinDays, Integer reopenDurationMinutes, Integer maxReopens, Boolean teacherRosterManagementEnabled) {}
     @GetMapping public ApiResponse<AttendanceSettings> get() { return ApiResponse.success(policy.get()); }
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping public ApiResponse<AttendanceSettings> update(@RequestBody SettingsRequest r) {
-        return ApiResponse.success(policy.update(r.manualOpenEnabled(), r.minutesBeforeStart(), r.minutesAfterStart(), r.reopenEnabled(), r.reopenWithinDays(), r.reopenDurationMinutes(), r.maxReopens()), "Đã lưu cấu hình điểm danh");
+        var value = policy.update(r.manualOpenEnabled(), r.minutesBeforeStart(), r.minutesAfterStart(), r.reopenEnabled(), r.reopenWithinDays(), r.reopenDurationMinutes(), r.maxReopens());
+        if (r.teacherRosterManagementEnabled() != null) value = policy.updateRosterPermission(r.teacherRosterManagementEnabled());
+        return ApiResponse.success(value, "Đã lưu cấu hình điểm danh");
     }
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { VideoReviews } from "./video-reviews";
 
 import { useMutation } from "@tanstack/react-query";
 import { CalendarDays, ClipboardList, Download, QrCode, RefreshCw } from "lucide-react";
@@ -73,6 +74,7 @@ function SessionReport({ id }: { id: string }) {
             </p>
             {exportFile.isError && <ErrorNotice error={exportFile.error} />}
           </section>
+          <VideoReviews sessionId={id} />
           <AttendanceStats records={detail.data!.records} closed={session.status === "CLOSED"} embedded />
           <AttendanceTable records={detail.data!.records} closed={session.status === "CLOSED"} embedded />
         </>

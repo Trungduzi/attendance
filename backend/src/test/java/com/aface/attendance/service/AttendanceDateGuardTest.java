@@ -25,7 +25,7 @@ class AttendanceDateGuardTest {
         when(schedules.findById(scheduleId)).thenReturn(Optional.of(Schedule.builder().id(scheduleId)
                 .date(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(13)).build()));
         var service = new AttendanceService(sessions, records, mock(AttendanceImageRepository.class), mock(AttendanceAdjustmentRepository.class), mock(StudentRepository.class), mock(EnrollmentRepository.class),
-                schedules, mock(RoomRepository.class), qr, mock(GpsService.class), mock(FaceService.class), mock(AttendanceEventPublisher.class), new AttendancePolicyService(mock(AttendanceSettingsRepository.class), mock(AttendanceSessionRepository.class)));
+                schedules, mock(RoomRepository.class), qr, mock(GpsService.class), mock(FaceService.class), mock(AttendanceEventPublisher.class), new AttendancePolicyService(mock(AttendanceSettingsRepository.class), mock(AttendanceSessionRepository.class)), mock(AttendanceReviewService.class), mock(org.springframework.transaction.PlatformTransactionManager.class), mock(jakarta.persistence.EntityManager.class));
         assertThrows(IllegalArgumentException.class, () -> service.check(scheduleId, "valid", 10.0, 106.0, "device", false, null));
         verifyNoInteractions(records);
     }
