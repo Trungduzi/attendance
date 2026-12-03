@@ -31,10 +31,12 @@ services:
     build: ./ai-service
     container_name: attendance-ai
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     environment:
       - MODEL_NAME=buffalo_l
       - WORKERS=1
+    volumes:
+      - insightface_cache:/root/.insightface
     deploy:
       resources:
         limits:
@@ -91,3 +93,4 @@ services:
 
 volumes:
   pgdata:
+  insightface_cache:

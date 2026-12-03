@@ -14,5 +14,6 @@ public class AttendanceSettings {
     @Column(name = "reopen_enabled", nullable = false) private boolean reopenEnabled;
     @Column(name = "reopen_within_days", nullable = false) private int reopenWithinDays;
     @Column(name = "reopen_duration_minutes", nullable = false) private int reopenDurationMinutes;
+    @Column(name = "teacher_roster_management_enabled", nullable = false) private boolean teacherRosterManagementEnabled;
     @Column(name = "max_reopens", nullable = false) private int maxReopens;
 }

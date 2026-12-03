@@ -20,6 +20,7 @@ public class AttendanceAdjustmentService {
     private final AttendanceAdjustmentRepository adjustments;
     private final TeacherAccessService access;
     private final AttendanceEventPublisher events;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Transactional
     public void adjust(UUID sessionId, UUID studentId, String status, String reason) {
@@ -43,6 +44,8 @@ public class AttendanceAdjustmentService {
         records.save(record);
         adjustments.save(AttendanceAdjustment.builder().id(UUID.randomUUID()).recordId(record.getId()).actorId(actor)
                 .previousStatus(previous).newStatus(status).reason(note).createdAt(now).build());
+        jdbc.update("UPDATE attendance_video_reviews SET status=?,decided_at=?,decided_by=?,decision_reason=? WHERE session_id=? AND student_id=? AND status='PENDING'",
+                Set.of("PRESENT","LATE").contains(status)?"APPROVED":"REJECTED",java.sql.Timestamp.from(now),actor,note,sessionId,studentId);
         events.afterCommit(sessionId, Map.of("type", "attendance:updated", "sessionId", sessionId.toString()));
     }
 }

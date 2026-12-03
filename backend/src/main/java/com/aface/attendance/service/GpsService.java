@@ -29,6 +29,9 @@ public class GpsService {
         if (lat == null || lng == null) {
             throw new IllegalArgumentException("Vui lòng bật GPS và cho phép truy cập vị trí");
         }
+        if (!Double.isFinite(lat) || !Double.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+            throw new IllegalArgumentException("Tọa độ GPS không hợp lệ. Vui lòng lấy lại vị trí.");
+        }
         if (room == null) {
             // no room bound -> no geofencing, treat as passed with 0 distance
             return new GpsValidationResult(0, true);

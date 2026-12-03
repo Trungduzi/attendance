@@ -30,6 +30,13 @@ public class AttendancePolicyService {
         return settings.save(value);
     }
 
+    @Transactional
+    public AttendanceSettings updateRosterPermission(boolean enabled) {
+        var value = get();
+        value.setTeacherRosterManagementEnabled(enabled);
+        return settings.save(value);
+    }
+
     static Instant start(Schedule s) {
         if (s.getDate() == null || s.getStartTime() == null || s.getEndTime() == null || !s.getEndTime().isAfter(s.getStartTime()))
             throw new IllegalArgumentException("Chưa có giờ học hợp lệ. Vui lòng liên hệ quản trị viên để đồng bộ khung giờ.");

@@ -21,6 +21,7 @@ import {
 import { secondsRemaining, teacherApi, useTeacherSession } from "./teacher-data";
 import type { SessionDetail } from "./teacher-data";
 import { AttendanceStats, AttendanceTable, ErrorNotice, SessionHeading } from "./teacher-ui";
+import { VideoReviews } from "./video-reviews";
 
 export default function TeacherSessionPage() {
   const { id } = useParams<{ id: string }>();
@@ -141,6 +142,7 @@ export default function TeacherSessionPage() {
             </div>
             <AttendanceStats records={records} closed={Boolean(closed)} embedded />
           </section>
+          <VideoReviews sessionId={session.sessionId} />
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(260px,0.48fr)_minmax(0,1fr)]">
             <section className="min-w-0 workspace-panel p-5">
               {closed ? (

@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "mode": "research_offline_only",
+  "method": "8_frame_temporal_model",
+  "thresholds": {
+    "deepfake": 0.6,
+    "spoof": 0.6,
+    "temporal": 0.8
+  },
+  "model_sha256": "e0223a229e2100def4c5d638bee16f8a385f048676c0ca155c5cb819ce50a138",
+  "dataset_sha256": "d6af3aab06458a37c1a691c17f25ba1f96cf0d57e9645ce51370ba92d6cd88ce",
+  "runtime": {
+    "python": "3.13.12",
+    "numpy": "2.4.3",
+    "onnxruntime": "1.29.0",
+    "insightface": "2.0",
+    "opencv-python-headless": "5.0.0.93",
+    "opencv-python": "4.13.0.92"
+  },
+  "sampling": {
+    "frames": 8,
+    "interval_seconds": 0.25,
+    "window": "center_using_last_frame_time",
+    "face_crop": "first_frame_bbox_fixed_15_percent_margin"
+  },
+  "detector": {
+    "name": "buffalo_l",
+    "size": [
+      640,
+      640
+    ],
+    "provider": "CPUExecutionProvider"
+  },
+  "results": {
+    "live": {
+      "total": 7,
+      "accepted": 2,
+      "rejected": 5,
+      "unprocessed": 0,
+      "unprocessed_reasons": {},
+      "error_rate_processed": 0.7142857142857143
+    },
+    "spoof": {
+      "total": 5,
+      "accepted": 0,
+      "rejected": 4,
+      "unprocessed": 1,
+      "unprocessed_reasons": {
+        "face_count": 1
+      },
+      "error_rate_processed": 0.0
+    }
+  },
+  "note": "No certification or representative accuracy claim; unprocessed samples are separate."
+}

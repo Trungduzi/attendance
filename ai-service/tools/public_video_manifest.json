@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "name": "public-video-smoke-v1",
+  "purpose": "Small convenience sample for fault finding; not an independent or representative accuracy benchmark.",
+  "sources": {
+    "unidata": {
+      "page": "https://huggingface.co/datasets/UniDataPro/face-anti-spoofing",
+      "revision": "1ffa1fbcf7aa97c283df39162cbfc569e8d3d92e",
+      "license": "CC-BY-NC-ND-4.0",
+      "label_basis": "Dataset card states these videos do not contain spoofing attacks."
+    },
+    "axon": {
+      "page": "https://huggingface.co/datasets/AxonData/face-anti-spoofing-dataset",
+      "revision": "89d658fffa10ee93cc3010e53741d435fbadd3f6",
+      "license": "CC-BY-NC-4.0",
+      "label_basis": "Source folders label paper masks and mobile replay attacks."
+    },
+    "jani": {
+      "page": "https://github.com/draashishjani/face-recognition-with-liveliness",
+      "revision": "b83335cd4134e9f1969f9e008215eab57833aba9",
+      "license": "No media-specific license identified; reference public demonstration only.",
+      "label_basis": "Public demonstration filenames real.mp4 and fake.mp4; not independently adjudicated."
+    }
+  },
+  "samples": [
+    {
+      "path": "live/public-1.mov",
+      "label": "live",
+      "source": "unidata",
+      "url": "https://huggingface.co/datasets/UniDataPro/face-anti-spoofing/resolve/1ffa1fbcf7aa97c283df39162cbfc569e8d3d92e/files/1/video.MOV",
+      "bytes": 1596312,
+      "sha256": "9f8561d9bc2b2177b8eff136a3e0df7d773316384759c4acdaeb270d6e1d484c"
+    },
+    {
+      "path": "live/public-2.mp4",
+      "label": "live",
+      "source": "unidata",
+      "url": "https://huggingface.co/datasets/UniDataPro/face-anti-spoofing/resolve/1ffa1fbcf7aa97c283df39162cbfc569e8d3d92e/files/2/video.mp4",
+      "bytes": 6966906,
+      "sha256": "585563deeb447132157369d41f72a3b2c8229f33751598bac6125148e6f4f771"
+    },
+    {
+      "path": "live/public-3.mp4",
+      "label": "live",
+      "source": "unidata",
+      "url": "https://huggingface.co/datasets/UniDataPro/face-anti-spoofing/resolve/1ffa1fbcf7aa97c283df39162cbfc569e8d3d92e/files/3/video.mp4",
+      "bytes": 2741360,
+      "sha256": "ad474ceaa351b276436585a49b697a5a3c38b34ccde96dcd218c84875d6614dd"
+    },
+    {
+      "path": "live/public-7.mp4",
+      "label": "live",
+      "source": "unidata",
+      "url": "https://huggingface.co/datasets/UniDataPro/face-anti-spoofing/resolve/1ffa1fbcf7aa97c283df39162cbfc569e8d3d92e/files/7/video.mp4",
+      "bytes": 8400137,
+      "sha256": "9cc3b50fb7b1e52445e9df6bdcf0bf81631fa571aaabaf775762505af2d2562c"
+    },
+    {
+      "path": "live/public-8.mp4",
+      "label": "live",
+      "source": "unidata",
+      "url": "https://huggingface.co/datasets/UniDataPro/face-anti-spoofing/resolve/1ffa1fbcf7aa97c283df39162cbfc569e8d3d92e/files/8/video.mp4",
+      "bytes": 7516914,
+      "sha256": "cf066d7d72ccc9893631bd82b4f17d64708f299efa0c88e3bc6794d127a2eac3"
+    },
+    {
+      "path": "live/public-9.mp4",
+      "label": "live",
+      "source": "unidata",
+      "url": "https://huggingface.co/datasets/UniDataPro/face-anti-spoofing/resolve/1ffa1fbcf7aa97c283df39162cbfc569e8d3d92e/files/9/video.mp4",
+      "bytes": 2782806,
+      "sha256": "11a97fae42beafc9ceb667e9e522b87f698149a81a9d1fd16ce07a7df7ce50c7"
+    },
+    {
+      "path": "live/real.mp4",
+      "label": "live",
+      "source": "jani",
+      "url": "https://raw.githubusercontent.com/draashishjani/face-recognition-with-liveliness/b83335cd4134e9f1969f9e008215eab57833aba9/videos/real.mp4",
+      "bytes": 23862897,
+      "sha256": "01b47bde7a9728a05f441966c8633affb65e5ef2783e0ab1b2f4f13f4d25e409"
+    },
+    {
+      "path": "spoof/fake.mp4",
+      "label": "spoof",
+      "source": "jani",
+      "url": "https://raw.githubusercontent.com/draashishjani/face-recognition-with-liveliness/b83335cd4134e9f1969f9e008215eab57833aba9/videos/fake.mp4",
+      "bytes": 22164225,
+      "sha256": "3e98e78c9fcc9090d7b26c39f93b83c1f1f1372cfe5304c507d1ea63c49f02be"
+    },
+    {
+      "path": "spoof/paper-133.mp4",
+      "label": "spoof",
+      "source": "axon",
+      "url": "https://huggingface.co/datasets/AxonData/face-anti-spoofing-dataset/resolve/89d658fffa10ee93cc3010e53741d435fbadd3f6/3D_paper_mask%20/133.mp4",
+      "bytes": 9853263,
+      "sha256": "2d7f9eace126fbc60297533559f38eea1080d67fa2d851fe720baaaf12698e7e"
+    },
+    {
+      "path": "spoof/paper-134.mp4",
+      "label": "spoof",
+      "source": "axon",
+      "url": "https://huggingface.co/datasets/AxonData/face-anti-spoofing-dataset/resolve/89d658fffa10ee93cc3010e53741d435fbadd3f6/3D_paper_mask%20/134.mp4",
+      "bytes": 10467817,
+      "sha256": "ac805e85cffc3d8b49a1516cac0ef404cadf65c925ff58d0c310057156a81cc6"
+    },
+    {
+      "path": "spoof/paper-135.mp4",
+      "label": "spoof",
+      "source": "axon",
+      "url": "https://huggingface.co/datasets/AxonData/face-anti-spoofing-dataset/resolve/89d658fffa10ee93cc3010e53741d435fbadd3f6/3D_paper_mask%20/135.mp4",
+      "bytes": 12310300,
+      "sha256": "635aab132c557221c9390c700d328ceec6c5cc694f9a017bd1607e866eb96e28"
+    },
+    {
+      "path": "spoof/public-replay.mp4",
+      "label": "spoof",
+      "source": "axon",
+      "url": "https://huggingface.co/datasets/AxonData/face-anti-spoofing-dataset/resolve/89d658fffa10ee93cc3010e53741d435fbadd3f6/Replay_mobile_attacks/Galaxy_a54-Pixel7/20241126_030439.mp4",
+      "bytes": 61204693,
+      "sha256": "edf8be0533c4c9c910056a4088ac798d21557ccff469b71fc0543deb43212fbe"
+    }
+  ]
+}

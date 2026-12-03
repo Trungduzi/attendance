@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 interface Settings {
+  teacherRosterManagementEnabled: boolean;
   manualOpenEnabled: boolean;
   minutesBeforeStart: number;
   minutesAfterStart: number;
@@ -85,7 +86,7 @@ export default function AttendanceSettingsPage() {
       </span>
     </label>
   );
-  const toggle = (key: "manualOpenEnabled" | "reopenEnabled", label: string) => (
+  const toggle = (key: "manualOpenEnabled" | "reopenEnabled" | "teacherRosterManagementEnabled", label: string) => (
     <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 border-b pb-3">
       <span className="text-[13px] font-medium text-slate-700">{label}</span>
       <span className="relative inline-flex shrink-0 items-center">
@@ -178,6 +179,9 @@ export default function AttendanceSettingsPage() {
               )}
               {numberField("maxReopens", "Số lần mở lại tối đa", 1, 100, "lần", "Giới hạn riêng cho từng ca học")}
             </fieldset>
+          </FormSection>
+          <FormSection title="Quản lý sinh viên trong lớp" description="Quyền áp dụng cho các lớp được phân công; lịch sử điểm danh vẫn được giữ khi rút đăng ký.">
+            {toggle("teacherRosterManagementEnabled", "Cho phép giảng viên thêm và rút sinh viên")}
           </FormSection>
           <FormActions>
             <span className="mr-auto text-xs text-slate-500">Thay đổi áp dụng cho toàn hệ thống.</span>

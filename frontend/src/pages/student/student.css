@@ -89,3 +89,21 @@
 .student-camera-message button {
   color: var(--foreground);
 }
+
+.student-face-camera {
+  aspect-ratio: 4 / 3;
+  max-height: 440px;
+}
+.student-scan-progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border: none;
+  border-radius: 999px;
+  background: var(--muted);
+  accent-color: var(--primary);
+}
+.student-scan-progress::-webkit-progress-bar { background: var(--muted); }
+.student-scan-progress::-webkit-progress-value { background: var(--primary); }
+.student-scan-progress::-moz-progress-bar { background: var(--primary); }
