@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@org.hibernate.annotations.SoftDelete(strategy = org.hibernate.annotations.SoftDeleteType.ACTIVE, columnName = "is_visible")
 @Table(name = "teachers")
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Teacher {

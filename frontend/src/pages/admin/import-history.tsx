@@ -62,7 +62,10 @@ export default function ImportHistoryPage() {
       const { data } = await axiosInstance.post(`/admin/imports/${selectedId}/rollback`);
       toast.success(`Đã hoàn tác: ${data.reverted} dòng đã khôi phục`);
       setDialogOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ["admin", "imports"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin"] }),
+        queryClient.invalidateQueries({ queryKey: ["academic"] })
+      ]);
     } catch (e: unknown) {
       toast.error((e as { message?: string })?.message || "Không thể hoàn tác");
     } finally {

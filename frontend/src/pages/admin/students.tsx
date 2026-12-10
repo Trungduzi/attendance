@@ -4,7 +4,7 @@ export default function StudentsPage() {
   return (
     <DirectoryTable
       title="Sinh viên"
-      description="Tra cứu hồ sơ sinh viên, lớp hành chính và số lớp học phần đã đăng ký."
+      description="Chọn lớp hành chính hoặc lớp học phần để xem danh sách. Chọn cả hai để xem sinh viên thuộc lớp hành chính đã đăng ký lớp học phần đó."
       endpoint="/admin/directory/students"
       detailBase="/admin/students"
       codeKey="mssv"
@@ -13,7 +13,7 @@ export default function StudentsPage() {
         { key: "className", label: "Lớp hành chính" },
         { key: "courseYear", label: "Khóa" },
         { key: "email", label: "Email" },
-        { key: "enrollmentCount", label: "Lớp học phần" }
+        { key: "enrollmentCount", label: "Số lớp học phần" }
       ]}
     />
   );

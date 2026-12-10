@@ -69,6 +69,7 @@ public class AuthController {
             var claims = tokenProvider.parseRefreshToken(refreshToken);
             String userId = claims.getSubject();
             User user = userRepository.findById(java.util.UUID.fromString(userId))
+                    .filter(account -> Boolean.TRUE.equals(account.getEnabled()))
                     .orElseThrow(() -> new IllegalArgumentException("User không tồn tại"));
             String newAccessToken = tokenProvider.generateAccessToken(user.getId(), user.getUsername(), user.getRole());
             ResponseCookie newAccessCookie = ResponseCookie.from("accessToken", newAccessToken)

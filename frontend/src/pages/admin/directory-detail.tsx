@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
-import { ArrowLeft, KeyRound, Lock, Save, Trash2, Unlock } from "lucide-react";
+import { ArrowLeft, KeyRound, Lock, Save, Unlock } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -113,20 +113,10 @@ function DirectoryDetailForm() {
     }
   };
 
-  const accountAction = async (action: "reset-password" | "account-status" | "account") => {
+  const accountAction = async (action: "reset-password" | "account-status") => {
     if (kind === "classes") return;
-    if (
-      action === "account" &&
-      !window.confirm("Xóa vĩnh viễn tài khoản và hồ sơ này? Các dữ liệu liên quan có thể không khôi phục được.")
-    )
-      return;
     if (action === "reset-password" && !window.confirm("Đặt lại mật khẩu về 123456?")) return;
     try {
-      if (action === "account") {
-        await axiosInstance.delete("/admin/directory/" + kind + "/" + id + "/account");
-        navigate(page.listPath);
-        return;
-      }
       if (action === "account-status")
         await axiosInstance.patch("/admin/directory/" + kind + "/" + id + "/account-status", {
           enabled: !data?.enabled
@@ -231,13 +221,6 @@ function DirectoryDetailForm() {
                 <Lock aria-hidden="true" className="h-4 w-4" />
               )}
               {data?.enabled === false ? "Mở khóa tài khoản" : "Khóa tài khoản"}
-            </button>
-            <button
-              onClick={() => void accountAction("account")}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-rose-700 px-4 text-sm font-bold text-white transition hover:bg-rose-800"
-            >
-              <Trash2 aria-hidden="true" className="h-4 w-4" />
-              Xóa tài khoản
             </button>
           </div>
         </section>

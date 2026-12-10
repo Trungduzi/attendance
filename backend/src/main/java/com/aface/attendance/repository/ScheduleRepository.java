@@ -18,4 +18,5 @@ public interface ScheduleRepository extends JpaRepository<Schedule, UUID> {
     List<Schedule> findByCourseClassId(UUID courseClassId);
     List<Schedule> findByDate(LocalDate date);
     boolean existsByCourseClassIdAndRoomIdAndDateAndStartTietAndEndTiet(UUID courseClassId, UUID roomId, LocalDate date, Integer startTiet, Integer endTiet);
+    boolean existsByRoomId(UUID roomId);
 }

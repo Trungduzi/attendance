@@ -41,6 +41,8 @@ public class ImportHistoryService {
         ImportHistory h = historyRepo.findById(historyId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lịch sử import"));
         if ("ROLLED_BACK".equals(h.getStatus())) throw new IllegalArgumentException("Đã rollback rồi");
         List<ImportHistoryDetail> details = detailRepo.findByHistoryIdOrderByRowNum(historyId);
+        Set<UUID> importedRooms = new LinkedHashSet<>();
+        Set<UUID> importedClasses = new LinkedHashSet<>();
         int reverted = 0;
         // rollback ngược thứ tự
         Collections.reverse(details);
@@ -68,25 +70,22 @@ public class ImportHistoryService {
                                 case "userId" -> userRepo.deleteById(uuid);
                                 case "schedule" -> scheduleRepo.deleteById(uuid);
                                 case "class" -> {
-                                    if (scheduleRepo.findByCourseClassId(uuid).isEmpty()) classRepo.deleteById(uuid);
+                                    importedClasses.add(uuid);
                                 }
-                                case "course" -> {
-                                    if (classRepo.findById(uuid).isPresent() && scheduleRepo.findByCourseClassId(uuid).isEmpty()) courseRepo.deleteById(uuid);
-                                }
+                                // Retained class rows still reference their course.
                                 case "teacher" -> {
                                     boolean inUse = classRepo.findAll().stream().anyMatch(c -> uuid.equals(c.getTeacherId()));
                                     if (!inUse) teacherRepo.deleteById(uuid);
                                 }
                                 case "room" -> {
-                                    boolean inUse = scheduleRepo.findAll().stream().anyMatch(s -> uuid.equals(s.getRoomId()));
-                                    if (!inUse) roomRepo.deleteById(uuid);
+                                    importedRooms.add(uuid);
                                 }
                             }
                         }
                     }
                     reverted++;
                 } catch (Exception e) {
-                    // log and continue
+                    throw new IllegalStateException("Không thể hoàn tác dòng " + d.getRowNum(), e);
                 }
             } else if ("UPDATED".equals(d.getStatus())) {
                 try {
@@ -115,6 +114,13 @@ public class ImportHistoryService {
                 } catch (Exception e) {}
             }
         }
+        scheduleRepo.flush();
+        for (UUID classId : importedClasses) {
+            classRepo.hideUnusedImportedClass(classId);
+        }
+        for (UUID roomId : importedRooms) {
+            if (!scheduleRepo.existsByRoomId(roomId)) roomRepo.deleteById(roomId);
+        }
         h.setStatus("ROLLED_BACK");
         h.setRolledBackAt(java.time.Instant.now());
         historyRepo.save(h);
@@ -133,7 +139,7 @@ public class ImportHistoryService {
                 map.forEach((k, v) -> list.add(k + ":" + v));
                 return list;
             }
-        } catch (Exception ignored) {}
-        return List.of();
+        } catch (Exception ex) { throw new IllegalArgumentException("Lịch sử nhập không hợp lệ", ex); }
+        throw new IllegalArgumentException("Lịch sử nhập không hợp lệ");
     }
 }
