@@ -65,6 +65,7 @@ const router = createBrowserRouter([
             lazy: async () => ({ Component: (await import("@/components/layout/admin-layout")).default }),
             children: [
               { index: true, lazy: async () => ({ Component: (await import("@/pages/admin/dashboard")).default }) },
+              { path: "assistant", element: <Navigate to="/admin" replace /> },
               { path: "students", lazy: async () => ({ Component: (await import("@/pages/admin/students")).default }) },
               { path: "students/:id", lazy: async () => ({ Component: (await import("@/pages/admin/directory-detail")).default }) },
               { path: "teachers", lazy: async () => ({ Component: (await import("@/pages/admin/teachers")).default }) },
