@@ -27,14 +27,23 @@ public class AdminDirectoryController {
     private final com.aface.attendance.service.UniversityService university;
 
     @GetMapping("/students")
-    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> studentList() {
-        var data = students.findAll().stream().map(s -> Map.<String, Object>of(
-                "id", s.getId().toString(), "mssv", s.getMssv(), "name", s.getName(),
-                "className", Optional.ofNullable(s.getClassName()).orElse(""),
-                "courseYear", Optional.ofNullable(s.getCourseYear()).orElse(""),
-                "email", Optional.ofNullable(s.getEmail()).orElse(""),
-                "enrollmentCount", enrollments.findByStudentId(s.getId()).size())).toList();
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> studentList(
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(required = false) String className,
+            @RequestParam(required = false) String courseYear,
+            @RequestParam(required = false) UUID courseClassId) {
+        var data = students.searchDirectory(q.strip().replaceAll("\\s+", " "), className, courseYear, courseClassId);
         return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    @GetMapping("/students/course-classes")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> studentCourseClasses() {
+        return ResponseEntity.ok(ApiResponse.success(courseClasses.directoryOptions()));
+    }
+
+    @GetMapping("/students/groups")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> studentGroups() {
+        return ResponseEntity.ok(ApiResponse.success(students.directoryGroups()));
     }
 
     @GetMapping("/teachers")
@@ -129,15 +138,6 @@ public class AdminDirectoryController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> accountStatus(@PathVariable String kind, @PathVariable UUID id, @RequestBody Map<String, Boolean> body) {
         var user = account(kind, id); user.setEnabled(Boolean.TRUE.equals(body.get("enabled"))); users.save(user);
         return ResponseEntity.ok(ApiResponse.success(Map.of("enabled", user.getEnabled()), user.getEnabled() ? "Đã mở khóa tài khoản" : "Đã khóa tài khoản"));
-    }
-
-    @DeleteMapping("/{kind}/{id}/account")
-    @Transactional
-    public ResponseEntity<ApiResponse<Void>> deleteAccount(@PathVariable String kind, @PathVariable UUID id) {
-        if ("students".equals(kind)) { var s = students.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy sinh viên")); UUID userId = s.getUserId(); students.delete(s); if (userId != null) users.deleteById(userId); }
-        else if ("teachers".equals(kind)) { var t = teachers.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy giảng viên")); UUID userId = t.getUserId(); teachers.delete(t); if (userId != null) users.deleteById(userId); }
-        else throw new IllegalArgumentException("Chỉ có thể xóa tài khoản sinh viên hoặc giảng viên");
-        return ResponseEntity.ok(ApiResponse.success(null, "Đã xóa tài khoản và hồ sơ"));
     }
 
     private User account(String kind, UUID id) {

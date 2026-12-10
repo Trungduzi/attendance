@@ -41,6 +41,7 @@ public class TeacherImportService {
                 if (code.isBlank()) errors.add("Thiếu Mã GV");
                 else if (!code.matches("^[A-Za-z0-9_-]{1,30}$")) errors.add("Mã GV chỉ gồm chữ, số, - hoặc _");
                 else if (!seen.add(code)) errors.add("Trùng Mã GV trong file");
+                if (teachers.hasHiddenIdentity(code, email)) errors.add("Không thể sử dụng mã hoặc email này");
                 if (name.isBlank()) errors.add("Thiếu Họ tên");
                 if (!email.isBlank() && !EMAIL.matcher(email).matches()) errors.add("Email sai định dạng");
                 rows.add(TeacherImportPreviewResponse.RowPreview.builder().rowNum(i + 1).code(code).name(name).email(email).errors(errors).valid(errors.isEmpty()).build());
@@ -58,6 +59,8 @@ public class TeacherImportService {
         for (TeacherImportConfirmRequest.Row row : request.getRows()) {
             String code = row.getCode() == null ? "" : row.getCode().trim();
             if (code.isBlank()) continue;
+            if (teachers.hasHiddenIdentity(code, row.getEmail()))
+                throw new IllegalArgumentException("Không thể sử dụng mã hoặc email này: " + code);
             Teacher teacher = teachers.findByCode(code).orElse(null);
             if (teacher == null) {
                 User user = users.findByUsername(code).orElseGet(() -> users.save(User.builder().id(UUID.randomUUID()).username(code).passwordHash(passwordEncoder.encode("123456")).role("TEACHER").email(row.getEmail()).enabled(true).build()));

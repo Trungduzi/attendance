@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@org.hibernate.annotations.SQLRestriction("not import_rolled_back")
 @Table(name = "course_classes")
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class CourseClass {

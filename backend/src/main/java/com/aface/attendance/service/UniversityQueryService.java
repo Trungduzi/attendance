@@ -24,8 +24,8 @@ public class UniversityQueryService {
                   and (sc.date < (now() at time zone 'Asia/Ho_Chi_Minh')::date
                        or (sc.date = (now() at time zone 'Asia/Ho_Chi_Minh')::date and sc.end_time < (now() at time zone 'Asia/Ho_Chi_Minh')::time))
                   and not exists(select 1 from attendance_sessions se where se.schedule_id=sc.id)) missing_count
-        from course_classes c join courses co on co.id=c.course_id
-        left join teachers t on t.id=c.teacher_id left join academic_terms a on a.id=c.term_id
+        from course_classes c join courses co on co.id=c.course_id and not c.import_rolled_back
+        left join teachers t on t.id=c.teacher_id and t.is_visible left join academic_terms a on a.id=c.term_id
         """;
 
     // One effective session per lesson, matching the lecturer report. Reopened sessions are provisional.
@@ -73,7 +73,7 @@ public class UniversityQueryService {
     }
 
     public Map<String,Object> lookups() {
-        return Map.of("teachers", rows("select id,code,name from teachers order by name,id", Map.of()),
+        return Map.of("teachers", rows("select id,code,name from teachers where is_visible order by name,id", Map.of()),
             "courses", rows("select id,code,name from courses order by code", Map.of()),
             "cohorts", rows("select distinct course_year name from students where nullif(course_year,'') is not null order by course_year desc", Map.of()));
     }

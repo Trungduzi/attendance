@@ -86,7 +86,6 @@ try:
     api('PATCH',root+'/terms/'+term_ids[0],{'closed':True})
     api('POST',path+'/enrollments',{'mssvs':[codes[1]],'studyType':'REGULAR'},400);checks.append('locked term blocks enrollment changes')
     api('PUT','/admin/directory/classes/'+cid,{'teacherCode':teacher['code']},400);checks.append('legacy directory endpoint respects term lock')
-    api('DELETE','/admin/directory/students/'+str(students[0])+'/account',status=409);checks.append('student deletion cannot erase attendance history')
     for role in ('teacher01','sv001'):
         other=login(role);api('GET',root+'/classes',status=403,session=other);checks.append(role+' cannot access university administration')
     api('PATCH',root+'/terms/'+term_ids[0],{'closed':False})
