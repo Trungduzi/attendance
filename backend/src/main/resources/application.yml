@@ -26,6 +26,10 @@ spring:
     type: simple
 
 app:
+  assistant:
+    base-url: ${APP_ASSISTANT_BASE_URL:http://localhost:11434/v1}
+    model: ${APP_ASSISTANT_MODEL:qwen3}
+    api-key: ${APP_ASSISTANT_API_KEY:}
   jwt:
     secret: ${APP_JWT_SECRET:0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF}
     expiration-ms: ${APP_JWT_EXPIRATION_MS:300000}
