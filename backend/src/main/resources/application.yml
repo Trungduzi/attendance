@@ -7,7 +7,7 @@ spring:
       max-file-size: 20MB
       max-request-size: 25MB
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/attendance}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5433/attendance}
     username: ${SPRING_DATASOURCE_USERNAME:attendance}
     password: ${SPRING_DATASOURCE_PASSWORD:attendance}
     hikari:

@@ -51,7 +51,7 @@ public class DataSeeder implements ApplicationRunner {
     }
 
     private void seedTeacher(User user) {
-        if (user == null || !"TEACHER".equals(user.getRole())
+        if (user == null || Boolean.FALSE.equals(user.getEnabled()) || !"TEACHER".equals(user.getRole())
                 || teacherRepository.findByUserId(user.getId()).isPresent()) return;
         Teacher existing = teacherRepository.findByCode(user.getUsername()).orElse(null);
         if (existing != null) {

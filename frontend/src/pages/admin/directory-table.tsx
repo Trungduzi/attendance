@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
 import { useQuery } from "@tanstack/react-query";
@@ -8,6 +8,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { PageHeader } from "@/components/common/page-sections";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+import { StudentGroupFilters } from "./student-group-filters";
 
 type Column = { key: string; label: string };
 export function DirectoryTable({
@@ -28,13 +30,26 @@ export function DirectoryTable({
   importPath: string;
 }) {
   const [query, setQuery] = useState("");
-  const [params, setParams] = useSearchParams();
-  const classFilter = endpoint.endsWith("/students") ? params.get("className") : null;
-  const yearFilter = endpoint.endsWith("/students") ? params.get("courseYear") : null;
+  const [params] = useSearchParams();
+  const isStudentDirectory = endpoint.endsWith("/students");
+  const [searchTerm, setSearchTerm] = useState("");
+  useEffect(() => {
+    if (!isStudentDirectory) return;
+    const timeout = window.setTimeout(() => setSearchTerm(query.trim()), 250);
+    return () => window.clearTimeout(timeout);
+  }, [query, isStudentDirectory]);
+  const classFilter = isStudentDirectory ? params.get("className") : null;
+  const yearFilter = isStudentDirectory ? params.get("courseYear") : null;
+  const courseClassId = isStudentDirectory ? params.get("courseClassId") : null;
   const directory = useQuery({
-    queryKey: ["admin", "directory", endpoint],
+    queryKey: ["admin", "directory", endpoint, searchTerm, classFilter, yearFilter, courseClassId],
     queryFn: async ({ signal }) => {
-      const { data } = await axiosInstance.get(endpoint, { signal });
+      const { data } = await axiosInstance.get(endpoint, {
+        signal,
+        params: isStudentDirectory
+          ? { q: searchTerm, className: classFilter, courseYear: yearFilter, courseClassId }
+          : undefined
+      });
       const rows = data.data ?? data;
       return Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [];
     }
@@ -42,12 +57,9 @@ export function DirectoryTable({
   const filtered = useMemo(
     () =>
       (directory.data ?? []).filter(
-        (row) =>
-          (classFilter === null || String(row.className ?? "") === classFilter) &&
-          (yearFilter === null || String(row.courseYear ?? "") === yearFilter) &&
-          Object.values(row).join(" ").toLowerCase().includes(query.trim().toLowerCase())
+        (row) => isStudentDirectory || Object.values(row).join(" ").toLowerCase().includes(query.trim().toLowerCase())
       ),
-    [directory.data, query, classFilter, yearFilter]
+    [directory.data, query, isStudentDirectory]
   );
 
   return (
@@ -65,23 +77,16 @@ export function DirectoryTable({
         }
       />
       <section className="workspace-panel" aria-label={`Danh sách ${title.toLowerCase()}`}>
-        {(classFilter !== null || yearFilter !== null) && (
-          <div className="flex flex-wrap items-center gap-x-4 border-b bg-muted/50 px-(--panel-inset) text-sm">
-            <span>
-              Lớp {classFilter || "chưa xếp"} · Khóa {yearFilter || "chưa xác định"}
-            </span>
-            <button className="min-h-11 font-semibold text-primary underline" onClick={() => setParams({})}>
-              Xem tất cả sinh viên
-            </button>
-          </div>
-        )}
+        {isStudentDirectory && <StudentGroupFilters />}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b px-(--panel-inset) py-4">
           <div className="flex items-center gap-2.5">
             <Users className="size-[18px] text-slate-500" aria-hidden="true" />
-            <h2 className="font-display text-base font-bold">Danh sách hồ sơ</h2>
+            <h2 className="font-display text-base font-bold">
+              {isStudentDirectory ? "Danh sách sinh viên" : "Danh sách hồ sơ"}
+            </h2>
             {!directory.isPending && !directory.isError && (
               <span className="border-l pl-2.5 text-xs font-semibold tabular-nums text-slate-600" aria-live="polite">
-                {filtered.length.toLocaleString("vi-VN")} <span className="sr-only">hồ sơ</span>
+                {filtered.length.toLocaleString("vi-VN")} {isStudentDirectory ? "sinh viên" : "hồ sơ"}
               </span>
             )}
           </div>
@@ -89,11 +94,11 @@ export function DirectoryTable({
             <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
             <Input
               type="search"
-              aria-label="Tìm kiếm danh mục"
+              aria-label={isStudentDirectory ? "Tìm sinh viên theo tên, MSSV, email hoặc lớp" : "Tìm kiếm danh mục"}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className="pl-10"
-              placeholder="Tìm theo tên, mã hoặc email"
+              placeholder={isStudentDirectory ? "Nhập tên, MSSV, email hoặc lớp" : "Tìm theo tên, mã hoặc email"}
             />
           </div>
         </div>

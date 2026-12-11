@@ -37,20 +37,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 UUID userId = tokenProvider.getUserIdFromToken(token);
                 String role = tokenProvider.getRoleFromToken(token);
                 Optional<User> userOpt = userRepository.findById(userId);
-                if (userOpt.isPresent()) {
+                if (role != null && userOpt.filter(user -> Boolean.TRUE.equals(user.getEnabled())).isPresent()) {
                     User user = userOpt.get();
                     UsernamePasswordAuthenticationToken auth =
                             new UsernamePasswordAuthenticationToken(
                                     user, null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
                     auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(auth);
-                } else if (role != null) {
-                    // fallback if user not found but token valid (e.g. seed not yet)
-                    UsernamePasswordAuthenticationToken auth =
-                            new UsernamePasswordAuthenticationToken(
-                                    userId.toString(), null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
-                    auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(auth);
+
                 }
             } catch (Exception ignored) {
             }
