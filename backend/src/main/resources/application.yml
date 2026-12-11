@@ -27,7 +27,7 @@ spring:
 
 app:
   assistant:
-    base-url: ${APP_ASSISTANT_BASE_URL:http://localhost:11434/v1}
+    base-url: ${APP_ASSISTANT_BASE_URL:http://127.0.0.1:17575/v1}
     model: ${APP_ASSISTANT_MODEL:qwen3}
     api-key: ${APP_ASSISTANT_API_KEY:}
   jwt:

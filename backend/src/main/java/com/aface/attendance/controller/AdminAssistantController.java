@@ -22,7 +22,7 @@ public class AdminAssistantController {
     private final String model;
 
     public AdminAssistantController(StudentRepository students, ObjectMapper mapper,
-            @Value("${app.assistant.base-url:http://localhost:11434/v1}") String url,
+            @Value("${app.assistant.base-url:http://127.0.0.1:17575/v1}") String url,
             @Value("${app.assistant.model:qwen3}") String model,
             @Value("${app.assistant.api-key:}") String key) {
         this.students = students;
