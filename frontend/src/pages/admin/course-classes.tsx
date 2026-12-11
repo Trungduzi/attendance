@@ -1,4 +1,4 @@
-﻿import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useState } from "react";
 
 import { ErrorNotice } from "@/pages/teacher/teacher-ui";
 import { ArrowUpRight, CalendarRange, Plus, Search, Users } from "lucide-react";
@@ -223,9 +223,8 @@ export default function CourseClassesPage({ report = false }: { report?: boolean
                           to={`/admin/course-classes/${c.id}${report ? "?tab=matrix" : ""}`}
                           className="font-bold text-primary hover:underline"
                         >
-                          {c.code}
+                          {c.courseName} ({c.code})
                         </Link>
-                        <p className="mt-1 font-medium">{c.courseName}</p>
                         <p className="mt-1 text-xs text-slate-500">
                           {termLabel(c)}
                           {c.archived ? " · Lưu trữ" : c.termClosed ? " · Đã khóa" : ""}

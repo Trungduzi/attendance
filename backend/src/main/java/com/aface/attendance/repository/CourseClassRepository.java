@@ -27,11 +27,40 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
             """, nativeQuery = true)
     int hideUnusedImportedClass(UUID id);
 
+    List<CourseClass> findByCodeAndArchivedFalse(String code);
+
+    String ASSIGNMENT_SELECT = """
+            SELECT cast(cc.id as text) AS id, cc.code, c.name AS "courseName",
+                   t.name AS term, t.academic_year AS "academicYear",
+                   CASE WHEN cc.archived OR coalesce(t.closed, false) OR t.end_date < :today
+                             OR max(s.date) < :today THEN 'COMPLETED'
+                        WHEN min(s.date) > :today THEN 'UPCOMING'
+                        WHEN count(s.date) = 0 THEN 'NO_SCHEDULE'
+                        ELSE 'ACTIVE' END AS state
+            FROM course_classes cc JOIN courses c ON c.id = cc.course_id
+            LEFT JOIN academic_terms t ON t.id = cc.term_id
+            LEFT JOIN schedules s ON s.course_class_id = cc.id
+            """;
+
+    String ASSIGNMENT_GROUP_ORDER = """
+            GROUP BY cc.id, c.name, t.id
+            ORDER BY t.start_date DESC NULLS LAST, c.name, cc.code
+            """;
+
+    @Query(value = ASSIGNMENT_SELECT + " WHERE cc.teacher_id = :teacherId AND NOT cc.import_rolled_back " + ASSIGNMENT_GROUP_ORDER, nativeQuery = true)
+    List<Map<String, Object>> teacherAssignments(UUID teacherId, java.time.LocalDate today);
+
+    @Query(value = ASSIGNMENT_SELECT + """
+            JOIN enrollments e ON e.course_class_id = cc.id
+            WHERE e.student_id = :studentId AND e.status = 'ACTIVE' AND NOT cc.import_rolled_back
+            """ + ASSIGNMENT_GROUP_ORDER, nativeQuery = true)
+    List<Map<String, Object>> studentClasses(UUID studentId, java.time.LocalDate today);
+
     boolean existsByCode(String code);
 
     @Query(value = """
             SELECT cast(cc.id as text) AS id, cc.code, c.code AS "courseCode", c.name AS "courseName",
-                   t.name AS term, t.academic_year AS "academicYear"
+                   cast(cc.term_id as text) AS "termId", cc.archived, t.name AS term, t.academic_year AS "academicYear"
             FROM course_classes cc JOIN courses c ON c.id = cc.course_id
             LEFT JOIN academic_terms t ON t.id = cc.term_id
             WHERE NOT cc.import_rolled_back

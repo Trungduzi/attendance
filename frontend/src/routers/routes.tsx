@@ -74,6 +74,7 @@ const router = createBrowserRouter([
               { path: "course-classes/:id", lazy: async () => ({ Component: (await import("@/pages/admin/academic-class-detail")).default }) },
               { path: "academic-terms", lazy: async () => ({ Component: (await import("@/pages/admin/academic-terms")).default }) },
               { path: "administrative-classes", lazy: async () => ({ Component: (await import("@/pages/admin/administrative-classes")).default }) },
+              { path: "import-administrative-students", lazy: async () => ({ Component: (await import("@/pages/admin/import-students")).AdministrativeImport }) },
               { path: "import-students", lazy: async () => ({ Component: (await import("@/pages/admin/import-students")).default }) },
               { path: "import-teachers", lazy: async () => ({ Component: (await import("@/pages/admin/import-teachers")).default }) },
               { path: "import-faces", lazy: async () => ({ Component: (await import("@/pages/admin/import-faces")).default }) },

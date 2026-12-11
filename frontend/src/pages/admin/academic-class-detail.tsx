@@ -144,10 +144,10 @@ export default function AcademicClassDetailPage() {
         Tất cả lớp học phần
       </Link>
       <PageHeader
-        title={cc.code}
+        title={`${cc.courseName} (${cc.code})`}
         description={
           <>
-            {cc.courseName} · {termLabel(cc)}
+            {termLabel(cc)}
             <br />
             {cc.teacherName || "Chưa phân công giảng viên"}
             {locked ? " · Đã khóa / lưu trữ" : ""}
@@ -254,7 +254,9 @@ export default function AcademicClassDetailPage() {
               ngày học để xem và điều chỉnh.
             </p>
           )}
-          {!students.length ? (
+          {detail.isPlaceholderData ? (
+            <AcademicEmpty><span role="status">Đang tải danh sách sinh viên…</span></AcademicEmpty>
+          ) : !students.length ? (
             <AcademicEmpty>
               {q
                 ? "Không có sinh viên phù hợp."
