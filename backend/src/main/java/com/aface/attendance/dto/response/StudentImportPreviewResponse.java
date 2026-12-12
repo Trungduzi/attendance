@@ -23,5 +23,7 @@ public class StudentImportPreviewResponse {
         private String email;
         private List<String> errors;
         private boolean valid;
+        private boolean newClass;
+        private String skipReason;
     }
 }

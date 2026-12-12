@@ -7,11 +7,13 @@ import { AcademicSelect, Field } from "./academic-ui";
 export function AcademicTermPicker({
   value,
   onChange,
-  disabled
+  disabled,
+  requireTerm = false
 }: {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  requireTerm?: boolean;
 }) {
   const terms = useTerms();
   return (
@@ -27,7 +29,7 @@ export function AcademicTermPicker({
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled || terms.isPending || terms.isError}
         >
-          <option value="legacy">Chưa phân kỳ · Dữ liệu cũ</option>
+          {requireTerm ? <option value="">Chọn học kỳ</option> : <option value="legacy">Chưa phân kỳ · Dữ liệu cũ</option>}
           {terms.data
             ?.filter((t) => !t.closed)
             .map((t) => (

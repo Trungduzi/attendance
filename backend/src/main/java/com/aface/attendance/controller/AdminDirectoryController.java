@@ -73,7 +73,9 @@ public class AdminDirectoryController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", s.getId().toString()); data.put("mssv", s.getMssv()); data.put("name", s.getName());
         data.put("className", Optional.ofNullable(s.getClassName()).orElse("")); data.put("courseYear", Optional.ofNullable(s.getCourseYear()).orElse(""));
-        data.put("email", Optional.ofNullable(s.getEmail()).orElse("")); data.put("enrollmentCount", enrollments.findByStudentId(s.getId()).size());
+        data.put("email", Optional.ofNullable(s.getEmail()).orElse("")); var classes = courseClasses.studentClasses(id, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
+        data.put("enrollmentCount", classes.size());
+        data.put("assignments", classes);
         if (s.getUserId() != null) users.findById(s.getUserId()).ifPresent(user -> { data.put("username", user.getUsername()); data.put("enabled", user.getEnabled()); });
         return ResponseEntity.ok(ApiResponse.success(data));
     }
@@ -83,7 +85,9 @@ public class AdminDirectoryController {
         var t = teachers.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy giảng viên"));
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", t.getId().toString()); data.put("code", t.getCode()); data.put("name", t.getName()); data.put("email", Optional.ofNullable(t.getEmail()).orElse(""));
-        data.put("classCount", courseClasses.findAll().stream().filter(c -> t.getId().equals(c.getTeacherId())).count());
+        var assignments = courseClasses.teacherAssignments(id, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
+        data.put("classCount", assignments.size());
+        data.put("assignments", assignments);
         if (t.getUserId() != null) users.findById(t.getUserId()).ifPresent(user -> { data.put("username", user.getUsername()); data.put("enabled", user.getEnabled()); });
         return ResponseEntity.ok(ApiResponse.success(data));
     }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
-import { ArrowLeft, KeyRound, Lock, Save, Unlock } from "lucide-react";
+import { ArrowLeft, ChevronRight, KeyRound, Lock, Save, Unlock } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -10,7 +10,11 @@ import { FormActions } from "@/components/common/page-sections";
 import { StudentFaceReference } from "./student-face-reference";
 
 type Kind = "students" | "teachers" | "classes";
-type RecordData = Record<string, string | number | boolean | undefined>;
+type Assignment = {
+  id: string; code: string; courseName: string; academicYear: string | null; term: string | null;
+  state: "ACTIVE" | "UPCOMING" | "NO_SCHEDULE" | "COMPLETED";
+};
+type RecordData = Record<string, string | number | boolean | Assignment[] | undefined> & { assignments?: Assignment[] };
 
 const config: Record<
   Kind,
@@ -104,7 +108,8 @@ function DirectoryDetailForm() {
   const save = async () => {
     setSaving(true);
     try {
-      await axiosInstance.put("/admin/directory/" + kind + "/" + id, data);
+      const changes = Object.fromEntries(page.fields.filter((field) => field.editable).map((field) => [field.key, data[field.key]]));
+      await axiosInstance.put("/admin/directory/" + kind + "/" + id, changes);
       await load();
     } catch {
       /* interceptor */
@@ -189,6 +194,44 @@ function DirectoryDetailForm() {
           </button>
         </FormActions>
       </section>
+      {data.assignments && (
+        <div className="mt-6 grid items-start gap-4 lg:grid-cols-2">
+          {[false, true].map((completed) => {
+            const rows = data.assignments!.filter((item) => (item.state === "COMPLETED") === completed);
+            const title = kind === "students"
+              ? (completed ? "Lớp đã học" : "Lớp đang theo học")
+              : (completed ? "Lớp đã phụ trách" : "Lớp đang phụ trách");
+            return (
+              <section key={title} className="workspace-panel overflow-hidden">
+                <h2 className="flex items-center justify-between border-b px-5 py-4 text-base font-semibold">
+                  {title}<span className="text-sm text-slate-500">{rows.length} lớp</span>
+                </h2>
+                {rows.length === 0 ? (
+                  <p className="p-5 text-sm text-slate-500">{completed ? "Chưa có lớp đã kết thúc." : (kind === "students" ? "Hiện chưa có lớp đang theo học." : "Hiện chưa có lớp đang phụ trách.")}</p>
+                ) : (
+                  <ul className="divide-y">
+                    {rows.map((item) => (
+                      <li key={item.id}>
+                        <Link to={`/admin/course-classes/${item.id}`} className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50 focus-visible:bg-slate-50">
+                          <span>
+                            <span className="block font-semibold text-primary">{item.courseName} ({item.code})</span>
+                            <span className="mt-1 block text-xs text-slate-600">
+                              {item.term ? [item.academicYear, item.term].filter(Boolean).join(" · ") : "Chưa phân kỳ"}
+                              {item.state === "UPCOMING" && " · Sắp bắt đầu"}
+                              {item.state === "NO_SCHEDULE" && " · Chưa có lịch"}
+                            </span>
+                          </span>
+                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-slate-500" />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
       {kind === "students" && id && (
         <StudentFaceReference
           key={id}

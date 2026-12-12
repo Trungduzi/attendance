@@ -18,6 +18,7 @@ public class ImportHistoryService {
 
     private final ImportHistoryRepository historyRepo;
     private final ImportHistoryDetailRepository detailRepo;
+    private final EnrollmentRepository enrollments;
     private final StudentRepository studentRepo;
     private final UserRepository userRepo;
     private final CourseRepository courseRepo;
@@ -56,6 +57,7 @@ public class ImportHistoryService {
                             String[] parts = entry.split(":", 2);
                             if (parts.length != 2) continue;
                             String type = parts[0], id = parts[1];
+                            if (restoreEnrollment(entry)) continue;
                             UUID uuid = UUID.fromString(id);
                             switch (type) {
                                 case "student" -> studentRepo.findById(uuid).ifPresent(s -> {
@@ -96,6 +98,11 @@ public class ImportHistoryService {
                         if (createdIds != null) {
                             List<String> ids = parseCreatedIds(createdIds);
                             for (String entry : ids) {
+                                if (entry.startsWith("class:")) {
+                                    importedClasses.add(UUID.fromString(entry.substring(6)));
+                                    continue;
+                                }
+                                if (restoreEnrollment(entry)) continue;
                                 String[] parts = entry.split(":", 2);
                                 if (parts.length == 2 && ("studentId".equals(parts[0]) || "student".equals(parts[0]))) {
                                     UUID sid = UUID.fromString(parts[1]);
@@ -111,7 +118,7 @@ public class ImportHistoryService {
                         }
                     }
                     reverted++;
-                } catch (Exception e) {}
+                } catch (Exception e) { throw new IllegalStateException("Không thể hoàn tác dòng " + d.getRowNum(), e); }
             }
         }
         scheduleRepo.flush();
@@ -125,6 +132,17 @@ public class ImportHistoryService {
         h.setRolledBackAt(java.time.Instant.now());
         historyRepo.save(h);
         return Map.of("historyId", historyId.toString(), "reverted", reverted, "status", "ROLLED_BACK");
+    }
+
+    private boolean restoreEnrollment(String entry) throws com.fasterxml.jackson.core.JsonProcessingException {
+        if (!entry.startsWith("enrollment:")) return false;
+        String[] parts = entry.split(":", 4);
+        if (parts[3].isEmpty()) {
+            enrollments.deleteById(new com.aface.attendance.entity.EnrollmentId(UUID.fromString(parts[1]), UUID.fromString(parts[2])));
+        } else {
+            enrollments.save(objectMapper.readValue(parts[3], com.aface.attendance.entity.Enrollment.class));
+        }
+        return true;
     }
 
     private List<String> parseCreatedIds(String json) {

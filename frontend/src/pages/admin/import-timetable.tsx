@@ -11,6 +11,11 @@ import { Button } from "@/components/ui/button";
 
 import { AcademicTermPicker } from "./academic-term-picker";
 
+const timetableColumns = [
+  ["maHP", "Mã HP"], ["tenHP", "Tên HP"], ["lopHP", "Mã lớp HP"], ["giaoVien", "Giáo viên"],
+  ["ngay", "Ngày"], ["tietBD", "Tiết BD"], ["tietKT", "Tiết KT"], ["phong", "Phòng"]
+] as const;
+
 interface Preview {
   totalRows: number;
   validRows: number;
@@ -95,7 +100,7 @@ export default function ImportTimetablePage() {
       <ScheduleImportNav />
       <FormSection
         title="Tải tệp dữ liệu"
-        description="Mã HP | Tên HP | Lớp HP | Giáo viên | Ngày | Tiết BD | Tiết KT | Phòng"
+        description={timetableColumns.map(([, label]) => label).join(" | ")}
       >
         <AcademicTermPicker
           value={termId}
@@ -109,7 +114,7 @@ export default function ImportTimetablePage() {
         <ExcelDropzone
           key={termId}
           onFile={handleFile}
-          hint="Mã HP | Tên HP | Lớp HP | Giáo viên | Ngày | Tiết BD | Tiết KT | Phòng"
+          hint="Ba cột đầu lần lượt là mã học phần, tên học phần và mã lớp học phần. Cột Giáo viên điền mã giảng viên."
           disabled={loading || confirming}
         />
       </FormSection>
@@ -131,11 +136,7 @@ export default function ImportTimetablePage() {
               <thead className="bg-muted">
                 <tr>
                   <th className="p-2">Dòng</th>
-                  <th className="p-2">Mã HP</th>
-                  <th className="p-2">Lớp HP</th>
-                  <th className="p-2">GV</th>
-                  <th className="p-2">Ngày</th>
-                  <th className="p-2">Phòng</th>
+                  {timetableColumns.map(([key, label]) => <th key={key} className="p-2">{label}</th>)}
                   <th className="p-2">Map DB</th>
                   <th className="p-2">Lỗi</th>
                 </tr>
@@ -144,11 +145,7 @@ export default function ImportTimetablePage() {
                 {preview.preview.map((r) => (
                   <tr key={r.rowNum} className={r.valid ? "" : "bg-red-50"}>
                     <td className="p-2">{r.rowNum}</td>
-                    <td className="p-2">{r.maHP}</td>
-                    <td className="p-2">{r.lopHP}</td>
-                    <td className="p-2">{r.giaoVien}</td>
-                    <td className="p-2">{r.ngay}</td>
-                    <td className="p-2">{r.phong}</td>
+                    {timetableColumns.map(([key]) => <td key={key} className="p-2">{r[key]}</td>)}
                     <td className="p-2 text-xs">
                       {r.valid ? `${r.mapping.course}/${r.mapping.courseClass}/${r.mapping.teacher}` : "-"}
                     </td>

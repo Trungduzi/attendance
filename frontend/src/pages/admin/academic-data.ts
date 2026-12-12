@@ -99,8 +99,9 @@ export function useAcademicClasses(params: Record<string, string | number>) {
   });
 }
 export function useAcademicClass(id: string, q: string, page: number) {
-  return useQuery({
+  return useQuery<ClassDetail>({
     queryKey: ["academic", "class", id, q, page],
+    placeholderData: (previous) => previous?.courseClass.id === id ? previous : undefined,
     queryFn: async ({ signal }) =>
       (await api.get<ClassDetail>(`${academicRoot}/classes/${id}`, { params: { q, page }, signal, silent: true })).data,
     refetchInterval: 15000
