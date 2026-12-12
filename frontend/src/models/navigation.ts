@@ -39,6 +39,7 @@ export const adminNav: NavItem[] = [
     icon: FileSpreadsheet,
     section: "Dữ liệu & thiết lập",
     children: [
+      { label: "Sinh viên & lớp hành chính", path: "/admin/import-administrative-students", icon: Users },
       { label: "Sinh viên & lớp học phần", path: "/admin/import-students", icon: Users },
       { label: "Giảng viên", path: "/admin/import-teachers", icon: GraduationCap },
       { label: "Hồ sơ khuôn mặt", path: "/admin/import-faces", icon: Camera },
