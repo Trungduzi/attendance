@@ -5,7 +5,9 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 from fastapi import HTTPException, UploadFile
-from app import main
+# Unit tests provide their own face handlers and never download buffalo_l.
+with patch("insightface.app.FaceAnalysis", side_effect=RuntimeError("offline unit test")):
+    from app import main
 from app.video_validation import decode_video, sample_capture, MAX_VIDEO_BYTES
 
 
