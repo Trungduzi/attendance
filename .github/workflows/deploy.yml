@@ -1,0 +1,50 @@
+name: Deploy AFace
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        required: true
+        type: string
+    secrets:
+      VPS_SSH_KEY:
+        required: true
+      VPS_HOST_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Deploy published image over SSH
+        env:
+          SERVICE: ${{ inputs.service }}
+          VPS_HOST: ${{ vars.VPS_HOST || '221.121.0.20' }}
+          VPS_PORT: ${{ vars.VPS_PORT || '22' }}
+          DEPLOY_KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SERVICE" == backend || "$SERVICE" == ai-service ]]
+          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "$VPS_PORT" =~ ^[0-9]+$ ]]
+          [[ -n "$DEPLOY_KEY" && "$HOST_KEY" == "ssh-ed25519 "* ]] || {
+            echo "::error::Missing VPS_SSH_KEY or invalid VPS_HOST_KEY"
+            exit 1
+          }
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/hosts"; rmdir "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$dir/key"
+          printf 'aface-vps %s\n' "$HOST_KEY" > "$dir/hosts"
+          unset DEPLOY_KEY HOST_KEY
+          ssh -T -i "$dir/key" -p "$VPS_PORT" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+            -o StrictHostKeyChecking=yes -o HostKeyAlias=aface-vps \
+            -o UserKnownHostsFile="$dir/hosts" "root@$VPS_HOST" \
+            "deploy $SERVICE sha-$GITHUB_SHA $GITHUB_RUN_NUMBER"
