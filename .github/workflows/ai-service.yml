@@ -29,6 +29,8 @@ jobs:
         working-directory: ai-service
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
@@ -43,16 +45,25 @@ jobs:
 
   build:
     needs: test
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@v4
       - name: Build ai-service image
         uses: docker/build-push-action@v7
         with:
           context: ./ai-service
           tags: aface-ai:ci
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          # Load locally so the smoke test checks the exact image we publish.
           load: true
           push: false
           cache-from: type=gha,scope=aface-ai
@@ -66,3 +77,22 @@ jobs:
           if main.LIVENESS_MODEL is None or main.TEMPORAL_MODEL is None:
               raise SystemExit("Missing or invalid liveness model")
           PY
+
+      - name: Sign in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish tested image to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        env:
+          IMAGE: aface-ai
+        run: |
+          set -euo pipefail
+          ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE}:sha-${GITHUB_SHA}"
+          docker tag "${IMAGE}:ci" "$ref"
+          docker push "$ref"
+          printf 'Published `%s`\n' "$ref" >> "$GITHUB_STEP_SUMMARY"
