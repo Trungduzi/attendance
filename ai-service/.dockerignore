@@ -1,7 +1,7 @@
-__pycache__/
-**/__pycache__/
-*.pyc
-.venv/
-venv/
-tests/
-tools/
+**
+!requirements.txt
+!app/
+!app/**/*.py
+!models/
+!models/*.onnx
+!models/LICENSE*

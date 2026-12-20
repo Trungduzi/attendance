@@ -9,4 +9,4 @@
 
 # Binary files should be left untouched
 *.jar           binary
-
+/scripts/*.sh text eol=lf
