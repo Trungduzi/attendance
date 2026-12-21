@@ -1,4 +1,5 @@
-﻿import { DirectoryTable } from "./directory-table";
+﻿import { AddTeacher } from "./add-teacher";
+import { DirectoryTable } from "./directory-table";
 
 export default function TeachersPage() {
   return (
@@ -8,6 +9,7 @@ export default function TeachersPage() {
       endpoint="/admin/directory/teachers"
       detailBase="/admin/teachers"
       codeKey="code"
+      addAction={<AddTeacher />}
       importPath="/admin/import-teachers"
       columns={[
         { key: "email", label: "Email" },

@@ -3,7 +3,7 @@ import { useDeferredValue, useState } from "react";
 import { formatSchoolDate, schoolToday, teacherApi } from "@/pages/teacher/teacher-data";
 import { ErrorNotice } from "@/pages/teacher/teacher-ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download, Settings2, UserPlus } from "lucide-react";
+import { ArrowLeft, Download, Settings2 } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
+import { LessonForm, Restore } from "../roster-tools";
 import { AcademicClassForm } from "./academic-class-form";
 import {
   type Lesson,
@@ -33,7 +34,8 @@ import {
 } from "./academic-data";
 import { AcademicReconcile } from "./academic-reconcile";
 import { AcademicSession } from "./academic-session";
-import { AcademicEmpty, AcademicSelect, AcademicStats, Field, Pager } from "./academic-ui";
+import { AcademicEmpty, AcademicStats, Field, Pager } from "./academic-ui";
+import { AddStudent } from "./add-student";
 
 const cellLabels: Record<string, string> = {
   PRESENT: "CM",
@@ -62,40 +64,27 @@ export default function AcademicClassDetailPage() {
   const detail = useAcademicClass(id, search, page);
   const client = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [mssvs, setMssvs] = useState("");
-  const [studyType, setStudyType] = useState("REGULAR");
   const [withdrawing, setWithdrawing] = useState<RosterStudent | null>(null);
+  const [password, setPassword] = useState("");
   const [reason, setReason] = useState("");
   const [reconciling, setReconciling] = useState<Lesson | null>(null);
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: ["academic"] });
     await client.invalidateQueries({ queryKey: ["teacher"] });
   };
-  const add = useMutation({
-    mutationFn: () =>
-      academicApi.post(
-        `${academicRoot}/classes/${id}/enrollments`,
-        { mssvs: mssvs.split(/[\s,;]+/).filter(Boolean), studyType },
-        { silent: true }
-      ),
-    onSuccess: async () => {
-      await refresh();
-      setAdding(false);
-      setMssvs("");
-      toast.success("Đã cập nhật danh sách lớp");
-    }
-  });
   const withdraw = useMutation({
     mutationFn: () =>
       academicApi.patch(
         `${academicRoot}/classes/${id}/enrollments/${withdrawing!.id}/withdraw`,
-        { reason },
+        { reason, password },
         { silent: true }
       ),
     onSuccess: async () => {
       await refresh();
-      setWithdrawing(null);
+      {
+        setPassword("");
+        setWithdrawing(null);
+      }
       toast.success("Đã rút đăng ký; lịch sử điểm danh được giữ lại");
     }
   });
@@ -195,7 +184,7 @@ export default function AcademicClassDetailPage() {
       <nav aria-label="Các phần quản lý lớp" className="flex flex-wrap border-b">
         {[
           ["roster", "Danh sách sinh viên"],
-          ["sessions", "Buổi học & điểm danh"],
+          ["sessions", "Thời khóa biểu & điểm danh"],
           ["matrix", "Bảng tổng hợp"],
           ["audit", "Lịch sử thay đổi"]
         ].map(([key, label]) => (
@@ -226,16 +215,7 @@ export default function AcademicClassDetailPage() {
               </Field>
             </div>
             {tab === "roster" ? (
-              <Button
-                disabled={locked || cc.openCount > 0}
-                onClick={() => {
-                  add.reset();
-                  setAdding(true);
-                }}
-              >
-                <UserPlus />
-                Thêm sinh viên
-              </Button>
+              <AddStudent course={{ id, code: cc.code }} disabled={locked || cc.openCount > 0} />
             ) : (
               <p className="max-w-lg text-xs leading-5 text-slate-500">
                 CM: Có mặt · Muộn · Vắng · Chờ: Chưa điểm danh · Lại: Cần điểm danh lại · —: Không thuộc danh sách hoặc
@@ -255,7 +235,9 @@ export default function AcademicClassDetailPage() {
             </p>
           )}
           {detail.isPlaceholderData ? (
-            <AcademicEmpty><span role="status">Đang tải danh sách sinh viên…</span></AcademicEmpty>
+            <AcademicEmpty>
+              <span role="status">Đang tải danh sách sinh viên…</span>
+            </AcademicEmpty>
           ) : !students.length ? (
             <AcademicEmpty>
               {q
@@ -354,12 +336,17 @@ export default function AcademicClassDetailPage() {
                                     withdraw.reset();
                                   }}
                                 >
-                                  Rút đăng ký
+                                  Xóa khỏi lớp
                                 </Button>
+                              ) : st.enrollmentStatus === "WITHDRAWN" ? (
+                                <Restore
+                                  root={academicRoot + "/classes/" + id}
+                                  student={st.id}
+                                  refresh={refresh}
+                                  disabled={locked || cc.openCount > 0}
+                                />
                               ) : (
-                                <span className="text-xs text-slate-500" title={st.withdrawalReason || ""}>
-                                  Đã giữ lịch sử
-                                </span>
+                                <span>Chỉ có lịch sử</span>
                               )}
                             </td>
                           </>
@@ -404,6 +391,7 @@ export default function AcademicClassDetailPage() {
               <h2 className="font-semibold">
                 Các buổi học <span className="ml-1 text-slate-400">({lessons.length})</span>
               </h2>
+              {!locked && <LessonForm root={academicRoot + "/classes/" + id} refresh={refresh} />}
               <Button asChild variant="outline">
                 <Link to={`/admin/import-timetable${cc.termId ? `?termId=${cc.termId}` : ""}`}>
                   Nhập thời khóa biểu
@@ -520,73 +508,19 @@ export default function AcademicClassDetailPage() {
           onSaved={selectSession}
         />
       )}
-      {adding && (
-        <Dialog
-          open
-          onOpenChange={(value) => {
-            if (!value && !add.isPending) setAdding(false);
-          }}
-        >
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Thêm sinh viên vào {cc.code}</DialogTitle>
-              <DialogDescription>
-                Dùng MSSV có sẵn. Sinh viên học lại vẫn dùng cùng một hồ sơ; các kỳ trước giữ nguyên.
-              </DialogDescription>
-            </DialogHeader>
-            <form
-              className="space-y-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                add.mutate();
-              }}
-            >
-              <Field
-                label="Danh sách MSSV"
-                id="enroll-mssvs"
-                hint="Mỗi MSSV một dòng, hoặc ngăn cách bằng dấu phẩy. Sinh viên đang học trong lớp sẽ được bỏ qua."
-              >
-                <textarea
-                  id="enroll-mssvs"
-                  required
-                  rows={5}
-                  className="w-full rounded-xl border border-input p-3 text-sm"
-                  value={mssvs}
-                  onChange={(e) => setMssvs(e.target.value)}
-                />
-              </Field>
-              <Field label="Loại đăng ký" id="enroll-type">
-                <AcademicSelect id="enroll-type" value={studyType} onChange={(e) => setStudyType(e.target.value)}>
-                  {Object.entries(studyLabels).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </AcademicSelect>
-              </Field>
-              {add.isError && <ErrorNotice error={add.error} />}
-              <DialogFooter>
-                <Button type="button" variant="outline" disabled={add.isPending} onClick={() => setAdding(false)}>
-                  Hủy
-                </Button>
-                <Button type="submit" disabled={add.isPending || !mssvs.trim()}>
-                  {add.isPending ? "Đang lưu…" : "Thêm vào lớp"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      )}
       {withdrawing && (
         <Dialog
           open
           onOpenChange={(value) => {
-            if (!value && !withdraw.isPending) setWithdrawing(null);
+            if (!value && !withdraw.isPending) {
+              setPassword("");
+              setWithdrawing(null);
+            }
           }}
         >
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Rút đăng ký học phần</DialogTitle>
+              <DialogTitle>Xóa sinh viên khỏi lớp</DialogTitle>
               <DialogDescription>
                 {withdrawing.name} · {withdrawing.mssv}. Sinh viên sẽ không còn trong sĩ số hiện tại; các buổi điểm danh
                 đã lưu vẫn giữ nguyên.
@@ -603,13 +537,30 @@ export default function AcademicClassDetailPage() {
                 onChange={(e) => setReason(e.target.value)}
               />
             </Field>
+            <label className="text-sm font-medium">
+              Mật khẩu xác nhận
+              <Input
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
             {withdraw.isError && <ErrorNotice error={withdraw.error} />}
             <DialogFooter>
-              <Button variant="outline" disabled={withdraw.isPending} onClick={() => setWithdrawing(null)}>
+              <Button
+                variant="outline"
+                disabled={withdraw.isPending}
+                onClick={() => {
+                  setPassword("");
+                  setWithdrawing(null);
+                }}
+              >
                 Hủy
               </Button>
-              <Button disabled={withdraw.isPending || !reason.trim()} onClick={() => withdraw.mutate()}>
-                {withdraw.isPending ? "Đang lưu…" : "Rút đăng ký"}
+              <Button disabled={withdraw.isPending || !password || !reason.trim()} onClick={() => withdraw.mutate()}>
+                {withdraw.isPending ? "Đang lưu…" : "Xóa khỏi lớp"}
               </Button>
             </DialogFooter>
           </DialogContent>

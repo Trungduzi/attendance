@@ -13,9 +13,28 @@ import java.util.*;
 @PreAuthorize("hasRole('ADMIN')")
 public class UniversityController {
     private final UniversityService service;
+    private final EnrollmentImportService enrollmentImport;
     private final UniversityQueryService queries;
     private final AcademicTermRepository terms;
     private final AttendanceReconciliationService reconciliation;
+    @PostMapping("/students")
+    public Object createStudent(@jakarta.validation.Valid @RequestBody UniversityService.StudentInput input) {
+        service.createStudent(input);
+        return ApiResponse.success(null);
+    }
+
+    @PostMapping("/teachers")
+    public ApiResponse<Void> createTeacher(@jakarta.validation.Valid @RequestBody UniversityService.TeacherInput input) {
+        service.createTeacher(input);
+        return ApiResponse.success(null);
+    }
+
+    @PatchMapping("/students/{id}/administrative-class")
+    public Object assignGroup(@PathVariable UUID id, @RequestBody UniversityService.GroupInput input) {
+        service.assignGroup(id, input);
+        return ApiResponse.success(null);
+    }
+
     @GetMapping("/terms") public Object terms() { return ApiResponse.success(terms.findAllByOrderByStartDateDescNameAsc()); }
     @PostMapping("/terms") public Object createTerm(@RequestBody UniversityService.TermInput input) { return ApiResponse.success(service.createTerm(input)); }
     @PutMapping("/terms/{id}") public Object updateTerm(@PathVariable UUID id,@RequestBody UniversityService.TermInput input) { return ApiResponse.success(service.updateTerm(id,input)); }
@@ -28,8 +47,30 @@ public class UniversityController {
     @PutMapping("/classes/{id}") public Object updateClass(@PathVariable UUID id,@RequestBody UniversityService.ClassInput input) { return ApiResponse.success(service.saveClass(id,input)); }
     @GetMapping("/classes/{id}") public Object detail(@PathVariable UUID id,@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size) { return ApiResponse.success(queries.detail(id,q,page,size)); }
     @PostMapping("/classes/{id}/enrollments") public Object enroll(@PathVariable UUID id,@RequestBody UniversityService.EnrollmentInput input) { return ApiResponse.success(service.enroll(id,input)); }
-    public record ReasonInput(String reason) {}
-    @PatchMapping("/classes/{id}/enrollments/{studentId}/withdraw") public Object withdraw(@PathVariable UUID id,@PathVariable UUID studentId,@RequestBody ReasonInput input) { service.withdraw(id,studentId,input.reason()); return ApiResponse.success(null); }
+    @PostMapping("/classes/{id}/enrollments/preview")
+    public ApiResponse<EnrollmentImportService.Preview> previewEnrollments(
+            @PathVariable UUID id, @RequestBody EnrollmentImportService.PreviewInput input) {
+        return ApiResponse.success(enrollmentImport.preview(id, input));
+    }
+
+    @PostMapping("/classes/{id}/enrollments/confirm")
+    public ApiResponse<Map<String, Object>> confirmEnrollments(
+            @PathVariable UUID id, @jakarta.validation.Valid @RequestBody EnrollmentImportService.ConfirmInput input) {
+        return ApiResponse.success(enrollmentImport.confirm(id, input));
+    }
+
+    public record ReasonInput(String reason, String password) {}
+    @PostMapping("/classes/{id}/enrollments/{studentId}/restore")
+    public Object restore(@PathVariable UUID id, @PathVariable UUID studentId) {
+        service.restore(id, studentId);
+        return ApiResponse.success(null);
+    }
+    @PostMapping("/classes/{id}/lessons")
+    public Object addLesson(@PathVariable UUID id, @RequestBody UniversityService.LessonInput input) {
+        service.addLesson(id, input);
+        return ApiResponse.success(null);
+    }
+    @PatchMapping("/classes/{id}/enrollments/{studentId}/withdraw") public Object withdraw(@PathVariable UUID id,@PathVariable UUID studentId,@RequestBody ReasonInput input) { service.withdraw(id,studentId,input.reason(), input.password()); return ApiResponse.success(null); }
     @GetMapping("/classes/{id}/audit") public Object audit(@PathVariable UUID id) { return ApiResponse.success(queries.audit(id)); }
     @PostMapping("/classes/{id}/schedules/{scheduleId}/reconcile") public Object reconcile(@PathVariable UUID id,@PathVariable UUID scheduleId,@RequestBody AttendanceReconciliationService.Input input) { return ApiResponse.success(Map.of("sessionId",reconciliation.reconcile(id,scheduleId,input))); }
     @GetMapping("/classes/{id}/export") public ResponseEntity<byte[]> export(@PathVariable UUID id) { return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=class-attendance.xlsx").contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).body(queries.export(id)); }

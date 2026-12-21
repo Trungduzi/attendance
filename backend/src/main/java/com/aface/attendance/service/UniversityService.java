@@ -11,10 +11,13 @@ import java.util.*;
 
 @Service @RequiredArgsConstructor @Transactional
 public class UniversityService {
+    static final String DEFAULT_STUDENT_PASSWORD = "123456";
+
     private final AcademicTermRepository terms;
     private final CourseClassRepository classes;
     private final CourseRepository courses;
     private final TeacherRepository teachers;
+    private final UserRepository users;
     private final StudentRepository students;
     private final EnrollmentRepository enrollments;
     private final AttendanceSessionRepository sessions;
@@ -26,6 +29,98 @@ public class UniversityService {
     public record ClassInput(UUID termId, String code, String courseCode, String courseName,
                              UUID teacherId, Integer capacity, Integer warningPercent, Boolean archived) {}
     public record EnrollmentInput(List<String> mssvs, String studyType) {}
+
+    public record StudentInput(String mssv, String name, String className, String courseYear,
+                               @jakarta.validation.constraints.Email String email, String password,
+                               UUID courseClassId, String studyType) {}
+
+    public record TeacherInput(String code, String name,
+                               @jakarta.validation.constraints.Email(message = "Email sai định dạng") String email,
+                               String password) {}
+
+    public record GroupInput(String className, String courseYear, boolean confirmTransfer) {}
+
+    private static String optional(String value, int max, String label) {
+        return value == null || value.isBlank() ? null : required(value, max, label);
+    }
+
+    static String studentCode(String value) {
+        String code = required(value, 20, "MSSV");
+        if (!code.matches("[A-Za-z0-9_-]+")) throw new IllegalArgumentException("MSSV sai định dạng");
+        return code;
+    }
+
+    static Student newProfile(String code, String name, String className, String courseYear, String email) {
+        return Student.builder().id(UUID.randomUUID()).userId(UUID.randomUUID()).mssv(code)
+            .name(required(name, 255, "Họ tên"))
+            .className(optional(className, 100, "Lớp hành chính"))
+            .courseYear(optional(courseYear, 20, "Khóa"))
+            .email(optional(email, 255, "Email")).build();
+    }
+
+    record StudentAccount(Student student, User user) {}
+
+    static StudentAccount accountFor(Student student, String passwordHash) {
+        var user = User.builder().id(student.getUserId()).username(student.getMssv()).role("STUDENT")
+            .email(student.getEmail()).passwordHash(passwordHash).enabled(true).build();
+        return new StudentAccount(student, user);
+    }
+
+    private String encodeInitialPassword(String password) {
+        if (password == null || password.isBlank() || password.length() < 8 ||
+            password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Mật khẩu cần ít nhất 8 ký tự, tối đa 72 byte");
+        }
+        return encoder.encode(password);
+    }
+
+    public void createTeacher(TeacherInput input) {
+        String code = required(input.code(), 30, "Mã giảng viên");
+        if (!code.matches("[A-Za-z0-9_-]+"))
+            throw new IllegalArgumentException("Mã giảng viên chỉ gồm chữ, số, - hoặc _");
+        String name = required(input.name(), 255, "Họ tên");
+        String email = optional(input.email(), 255, "Email");
+        if (teachers.hasHiddenIdentity(code, email))
+            throw new IllegalArgumentException("Không thể sử dụng mã hoặc email này");
+        if (teachers.existsByCode(code) || users.existsByUsername(code))
+            throw new IllegalArgumentException("Mã giảng viên hoặc tài khoản đã tồn tại trong hệ thống.");
+        if (email != null && teachers.existsByEmailIgnoreCase(email))
+            throw new IllegalArgumentException("Email đã được sử dụng cho giảng viên khác.");
+        var user = User.builder().id(UUID.randomUUID()).username(code).role("TEACHER")
+            .email(email).passwordHash(encodeInitialPassword(input.password())).enabled(true).build();
+        users.save(user);
+        teachers.save(Teacher.builder().id(UUID.randomUUID()).userId(user.getId())
+            .code(code).name(name).email(email).build());
+    }
+
+    public void createStudent(StudentInput input) {
+        String code = studentCode(input.mssv());
+        if (students.existsByMssv(code) || users.existsByUsername(code))
+            throw new IllegalArgumentException("MSSV hoặc tài khoản đã tồn tại trong hệ thống.");
+        var student = newProfile(code, input.name(), input.className(), input.courseYear(), input.email());
+        String passwordHash = input.password() == null && input.courseClassId() == null
+            ? encoder.encode(DEFAULT_STUDENT_PASSWORD) : encodeInitialPassword(input.password());
+        users.save(accountFor(student, passwordHash).user());
+        students.save(student);
+        if (input.courseClassId() != null)
+            enroll(input.courseClassId(), new EnrollmentInput(List.of(code), input.studyType()));
+    }
+
+    public void assignGroup(UUID studentId, GroupInput input) {
+        var student = students.findById(studentId)
+            .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sinh viên"));
+        String group = required(input.className(), 100, "Lớp hành chính");
+        String year = optional(input.courseYear(), 20, "Khóa");
+        boolean sameGroup = group.equals(student.getClassName());
+        boolean sameYear = Objects.equals(year, optional(student.getCourseYear(), 20, "Khóa"));
+        if (sameGroup && sameYear) throw new IllegalArgumentException("Sinh viên đã thuộc lớp này");
+        if (!input.confirmTransfer() && ((!sameGroup && student.getClassName() != null && !student.getClassName().isBlank())
+            || (!sameYear && student.getCourseYear() != null && !student.getCourseYear().isBlank())))
+            throw new IllegalArgumentException("Cần xác nhận chuyển lớp hoặc thay đổi khóa");
+        student.setClassName(group);
+        student.setCourseYear(year);
+        students.save(student);
+    }
 
     public AcademicTerm createTerm(TermInput input) {
         String year = required(input.academicYear(), 30, "Năm học");
@@ -118,34 +213,118 @@ public class UniversityService {
         return cc;
     }
 
-    public Map<String, Object> enroll(UUID classId, EnrollmentInput input) {
+    public CourseClass requireRosterChange(UUID classId) {
         var cc = requireMutableClass(classId);
         requireNoOpenSession(classId);
-        // Read before mutating managed withdrawn enrollments: a later JPQL query may auto-flush them.
-        int activeCount = enrollments.findByCourseClassId(classId).size();
+        return cc;
+    }
+
+    public Map<String, Object> enroll(UUID classId, EnrollmentInput input) {
+        return enroll(classId, input, List.of());
+    }
+
+    public Map<String, Object> enroll(UUID classId, EnrollmentInput input, List<StudentAccount> newAccounts) {
+        var cc = requireRosterChange(classId);
         String type = input.studyType() == null ? "REGULAR" : input.studyType();
         if (!Set.of("REGULAR", "RETAKE", "IMPROVEMENT").contains(type)) throw new IllegalArgumentException("Loại đăng ký không hợp lệ");
         if (input.mssvs() == null || input.mssvs().isEmpty() || input.mssvs().size() > 1000) throw new IllegalArgumentException("Nhập từ 1 đến 1.000 MSSV mỗi lần");
         var codes = new LinkedHashSet<String>();
         for (var code : input.mssvs()) codes.add(required(code, 20, "MSSV"));
+        var profiles = new HashMap<String, Student>();
+        for (var student : students.findByMssvIn(codes)) profiles.put(student.getMssv(), student);
+        for (var account : newAccounts) {
+            var student = account.student();
+            if (!codes.contains(student.getMssv()) || profiles.putIfAbsent(student.getMssv(), student) != null)
+                throw new IllegalArgumentException("MSSV " + student.getMssv() + " đã tồn tại. Vui lòng kiểm tra lại danh sách");
+        }
+        var active = enrollments.findByCourseClassId(classId);
+        var previous = new HashMap<UUID, Enrollment>();
+        for (var e : active) previous.put(e.getStudentId(), e);
+        for (var e : enrollments.findByCourseClassIdAndStatus(classId, "WITHDRAWN")) previous.put(e.getStudentId(), e);
         var newEnrollments = new ArrayList<Enrollment>();
         int skipped = 0;
         for (var code : codes) {
-            var student = students.findByMssv(code).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sinh viên " + code + ". Nhập hồ sơ sinh viên trước"));
-            var enrollment = enrollments.findById(new EnrollmentId(student.getId(), classId)).orElse(null);
+            var student = profiles.get(code);
+            if (student == null) throw new IllegalArgumentException("Không tìm thấy sinh viên " + code + ". Nhập hồ sơ sinh viên trước");
+            var enrollment = previous.get(student.getId());
             if (enrollment != null && "ACTIVE".equals(enrollment.getStatus())) { skipped++; continue; }
             if (enrollment == null) enrollment = Enrollment.builder().studentId(student.getId()).courseClassId(classId).build();
             enrollment.setStatus("ACTIVE"); enrollment.setStudyType(type); enrollment.setWithdrawnAt(null); enrollment.setWithdrawalReason(null);
             newEnrollments.add(enrollment);
         }
-        if (cc.getCapacity() != null && activeCount + newEnrollments.size() > cc.getCapacity())
+        if (cc.getCapacity() != null && active.size() + newEnrollments.size() > cc.getCapacity())
             throw new IllegalArgumentException("Đăng ký vượt sức chứa của lớp. Điều chỉnh sức chứa trước khi thêm sinh viên");
+        if (!newAccounts.isEmpty()) {
+            users.saveAll(newAccounts.stream().map(StudentAccount::user).toList());
+            students.saveAll(newAccounts.stream().map(StudentAccount::student).toList());
+            audit(classId, "STUDENT_CREATED", String.join(", ", newAccounts.stream().map(a -> a.student().getMssv()).toList()));
+        }
         enrollments.saveAll(newEnrollments);
         if (!newEnrollments.isEmpty()) audit(classId, "ENROLLMENT_ADDED", type + " · " + String.join(", ", codes));
         return Map.of("created", newEnrollments.size(), "skipped", skipped);
     }
 
-    public void withdraw(UUID classId, UUID studentId, String reason) {
+    private final org.springframework.security.crypto.password.PasswordEncoder encoder;
+    private final RoomRepository rooms;
+    private final LessonTimeSlotService slots;
+
+    public record LessonInput(LocalDate date, String room, int startTiet, int endTiet) {}
+
+    public void addLesson(UUID id, LessonInput input) {
+        var cc = requireMutableClass(id);
+        int start = input.startTiet(), end = input.endTiet();
+        if (input.date() == null || start < 1 || end < start || end > 20)
+            throw new IllegalArgumentException("Ngày hoặc khoảng tiết không hợp lệ");
+        if (cc.getTermId() != null) requireScheduleTerm(cc.getTermId(), input.date());
+        String roomName = required(input.room(), 255, "Phòng học");
+        var room = rooms.findByName(roomName).orElseGet(() ->
+            rooms.save(Room.builder().id(UUID.randomUUID()).name(roomName).radiusM(100).build()));
+        for (var other : schedules.findByDate(input.date())) {
+            if (other.getStartTiet() > end || other.getEndTiet() < start) continue;
+            if (id.equals(other.getCourseClassId()) || room.getId().equals(other.getRoomId()) ||
+                (cc.getTeacherId() != null && classes.findById(other.getCourseClassId())
+                    .map(CourseClass::getTeacherId).filter(cc.getTeacherId()::equals).isPresent()))
+                throw new IllegalArgumentException("Trùng lịch lớp, phòng hoặc giảng viên");
+        }
+        var lesson = Schedule.builder().id(UUID.randomUUID()).courseClassId(id).roomId(room.getId())
+            .date(input.date()).startTiet(start).endTiet(end).build();
+        slots.find(start, end).ifPresent(slot -> {
+            lesson.setStartTime(slot.getStartTime());
+            lesson.setEndTime(slot.getEndTime());
+        });
+        schedules.save(lesson);
+        audit(id, "LESSON_ADDED", input.toString());
+    }
+
+    public List<Map<String, String>> withdrawn(UUID id) {
+        var ids = enrollments.findByCourseClassIdAndStatus(id, "WITHDRAWN").stream()
+            .map(Enrollment::getStudentId).toList();
+        return students.findAllById(ids).stream().map(s -> Map.of(
+            "id", s.getId().toString(), "name", s.getName(), "mssv", s.getMssv())).toList();
+    }
+
+    public void restore(UUID classId, UUID studentId) {
+        var cc = requireMutableClass(classId);
+        requireNoOpenSession(classId);
+        var e = enrollments.findById(new EnrollmentId(studentId, classId))
+            .filter(row -> "WITHDRAWN".equals(row.getStatus()))
+            .orElseThrow(() -> new IllegalArgumentException("Không có đăng ký cần khôi phục"));
+        if (cc.getCapacity() != null && enrollments.findByCourseClassId(classId).size() >= cc.getCapacity())
+            throw new IllegalArgumentException("Lớp đã đủ sĩ số");
+        e.setStatus("ACTIVE");
+        e.setWithdrawnAt(null);
+        e.setWithdrawalReason(null);
+        enrollments.save(e);
+        audit(classId, "ENROLLMENT_RESTORED", students.findById(studentId).orElseThrow().getMssv());
+    }
+
+    public void requireActorPassword(String password) {
+        if (password == null || password.isBlank() || !encoder.matches(password, access.currentUser().getPasswordHash()))
+            throw new IllegalArgumentException("Mật khẩu xác nhận không đúng");
+    }
+
+    public void withdraw(UUID classId, UUID studentId, String reason, String password) {
+        requireActorPassword(password);
         requireMutableClass(classId); requireNoOpenSession(classId);
         reason = required(reason, 1000, "Lý do rút đăng ký");
         var e = enrollments.findById(new EnrollmentId(studentId, classId)).orElseThrow(() -> new IllegalArgumentException("Sinh viên chưa đăng ký lớp"));

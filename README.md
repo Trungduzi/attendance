@@ -15,6 +15,16 @@ Quản lý năm học, học kỳ, lớp học lại và giám sát điểm danh
 
 > Khuyến nghị chạy bằng Docker để khỏi cài Postgres/Redis thủ công.
 
+## Phát triển với Docker Compose Watch
+
+Từ thư mục dự án, chạy lệnh sau và giữ terminal mở trong lúc sửa code (Docker Compose 2.32 trở lên).
+
+```powershell
+docker compose -f docker-compose.yml -f compose.dev.yml up --build --watch backend frontend
+```
+
+Mở frontend tại http://localhost:3001 và backend tại http://localhost:8081. Khi lưu file trong `frontend/src`, Vite cập nhật trình duyệt. Khi lưu trong `backend/src`, Compose đồng bộ source rồi khởi động lại backend để Gradle biên dịch thay đổi. Khi đổi `package.json` hoặc `package-lock.json` (dùng npm để cập nhật cả hai), Compose build lại frontend. Khi đổi cấu hình Gradle, version catalog hoặc wrapper, Compose build lại backend. Dùng Ctrl+C để kết thúc phiên phát triển.
+
 ## 2. Chạy nhanh bằng Docker (máy mới)
 
 ```powershell

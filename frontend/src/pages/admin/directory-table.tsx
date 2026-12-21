@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
 import { useQuery } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/common/page-sections";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+import { AddStudent } from "./add-student";
 import { StudentGroupFilters } from "./student-group-filters";
 
 type Column = { key: string; label: string };
@@ -19,6 +20,7 @@ export function DirectoryTable({
   columns,
   detailBase,
   codeKey,
+  addAction,
   importPath
 }: {
   title: string;
@@ -27,6 +29,7 @@ export function DirectoryTable({
   columns: Column[];
   detailBase: string;
   codeKey: string;
+  addAction?: ReactNode;
   importPath: string;
 }) {
   const [query, setQuery] = useState("");
@@ -68,12 +71,16 @@ export function DirectoryTable({
         title={title}
         description={description}
         actions={
-          <Button asChild>
-            <Link to={importPath}>
-              <FileUp aria-hidden="true" />
-              Nhập danh sách
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {isStudentDirectory && !courseClassId && <AddStudent createOnly group={classFilter} year={yearFilter} />}
+            {addAction}
+            <Button asChild>
+              <Link to={importPath}>
+                <FileUp aria-hidden="true" />
+                Nhập danh sách
+              </Link>
+            </Button>
+          </div>
         }
       />
       <section className="workspace-panel" aria-label={`Danh sách ${title.toLowerCase()}`}>

@@ -74,27 +74,10 @@ export default function CourseClassesPage({ report = false }: { report?: boolean
       <section className="workspace-panel @container" aria-label="Danh sách lớp học phần">
         <AcademicStats
           items={[
-            {
-              label: "Lớp trong bộ lọc",
-              value: stats?.classCount ?? "—",
-              accent: true,
-              note: "Mỗi lớp thuộc một học kỳ"
-            },
-            {
-              label: "Lượt đăng ký đang học",
-              value: stats?.enrollmentCount ?? "—",
-              note: "Một sinh viên có thể học nhiều lớp"
-            },
-            {
-              label: "Phiên đang mở",
-              value: stats?.openCount ?? "—",
-              note: `${stats?.missingCount ?? "—"} buổi đã qua chưa mở điểm danh`
-            },
-            {
-              label: "Cảnh báo vắng",
-              value: stats?.warningCount ?? "—",
-              note: "Số sinh viên–lớp chạm ngưỡng đã cấu hình"
-            }
+            { label: "Lớp trong bộ lọc", value: stats?.classCount ?? "—", accent: true },
+            { label: "Lượt đăng ký đang học", value: stats?.enrollmentCount ?? "—" },
+            { label: "Phiên đang mở", value: stats?.openCount ?? "—" },
+            { label: "Cảnh báo vắng", value: stats?.warningCount ?? "—" }
           ]}
         />
         <div className="grid items-end gap-4 border-y px-(--panel-inset) py-4 @lg:grid-cols-2 @3xl:grid-cols-4">

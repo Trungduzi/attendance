@@ -37,7 +37,7 @@ export default function AcademicTermsPage() {
       academicApi.request({
         method: editingId ? "PUT" : "POST",
         url: `${academicRoot}/terms${editingId ? `/${editingId}` : ""}`,
-        data: form,
+        data: { ...form, academicYear: form.academicYear.trim().replace(/\s*[–—-]\s*/g, "-"), name: form.name.trim() },
         silent: true
       }),
     onSuccess: async () => {
@@ -167,7 +167,7 @@ export default function AcademicTermsPage() {
             if (!open && !create.isPending) setCreating(false);
           }}
         >
-          <DialogContent>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{editingId ? "Chỉnh sửa học kỳ / đợt học" : "Tạo học kỳ / đợt học"}</DialogTitle>
               <DialogDescription>
@@ -178,13 +178,27 @@ export default function AcademicTermsPage() {
               className="space-y-5"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!form.name.trim() || !form.academicYear.trim()) {
+                  toast.error("Vui lòng nhập năm học và tên học kỳ");
+                  return;
+                }
                 create.mutate();
               }}
             >
+              <datalist id="academic-years">
+                {years.map((year) => (
+                  <option key={year} value={year} />
+                ))}
+              </datalist>
+              <datalist id="term-names">
+                {["Học kỳ 1", "Học kỳ 2", "Học kỳ hè"].map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
               <div className="grid gap-4 sm:grid-cols-2">
                 {(
                   [
-                    { key: "academicYear", label: "Năm học", placeholder: "VD: 2026–2027", type: "text", max: 30 },
+                    { key: "academicYear", label: "Năm học", placeholder: "VD: 2026-2027", type: "text", max: 30 },
                     { key: "name", label: "Tên học kỳ / đợt", placeholder: "VD: Học kỳ 1", type: "text", max: 80 },
                     { key: "startDate", label: "Ngày bắt đầu", type: "date" },
                     { key: "endDate", label: "Ngày kết thúc", type: "date" }
@@ -193,13 +207,14 @@ export default function AcademicTermsPage() {
                   <Field key={f.key} id={`term-${f.key}`} label={f.label}>
                     <Input
                       id={`term-${f.key}`}
+                      list={f.key === "academicYear" ? "academic-years" : f.key === "name" ? "term-names" : undefined}
                       type={f.type}
                       required
                       maxLength={"max" in f ? f.max : undefined}
                       placeholder={"placeholder" in f ? f.placeholder : undefined}
                       min={f.key === "endDate" ? form.startDate : undefined}
                       value={form[f.key]}
-                      onChange={(e) => setForm((old) => ({ ...old, [f.key]: e.target.value }))}
+                      onChange={(e) => setForm({ ...form, [f.key]: e.currentTarget.value })}
                     />
                   </Field>
                 ))}
