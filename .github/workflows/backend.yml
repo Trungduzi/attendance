@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -85,3 +85,14 @@ jobs:
           docker tag "${IMAGE}:ci" "$ref"
           docker push "$ref"
           printf 'Published `%s`\n' "$ref" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.AFACE_CD == 'true'
+    permissions: {}
+    uses: ./.github/workflows/deploy.yml
+    with:
+      service: backend
+    secrets:
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}

@@ -21,6 +21,7 @@ class AttendanceReconciliationServiceTest {
     @Mock StudentRepository students;
     @Mock EnrollmentRepository enrollments;
     @Mock TeacherAccessService access;
+    @Mock AttendanceSessionAuditService audit;
     @InjectMocks AttendanceReconciliationService service;
     final UUID classId=UUID.randomUUID(),scheduleId=UUID.randomUUID(),studentId=UUID.randomUUID();
     final Schedule schedule=Schedule.builder().id(scheduleId).courseClassId(classId).date(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(2)).build();
@@ -56,6 +57,7 @@ class AttendanceReconciliationServiceTest {
         verify(sessions).saveAndFlush(argThat(s->s.getId().equals(id)&&s.isRosterFrozen()&&"CLOSED".equals(s.getStatus())));
         verify(records).saveAllAndFlush(argThat(rs->{var r=rs.iterator().next();return r.getStudentId().equals(studentId)&&r.getCheckedInAt()==null&&Boolean.TRUE.equals(r.getManualOverride())&&r.getManualUpdatedBy()!=null;}));
         verify(adjustments).saveAll(argThat(as->as.iterator().next().getId()!=null));
+        verify(audit).record(argThat(s -> s.getId().equals(id)), eq("RECONCILED"), any(User.class), any(Instant.class));
         verify(enrollments,never()).findByCourseClassId(any());
     }
 }

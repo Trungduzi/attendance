@@ -67,8 +67,8 @@ class AttendanceImagePersistenceTest {
         prepare();UUID sessionId=qr.validateAndGetSessionId("qr");
         var video=new org.springframework.mock.web.MockMultipartFile("video","capture.webm","video/webm",new byte[]{1,2});
         when(face.verifyVideo(video)).thenReturn(Map.of("passed",false,"reviewRequired",true,"confidence",.9,"image",new byte[]{3,4}));
-        when(reviews.submit(eq(sessionId),any(),any(),eq(.9))).thenReturn(Map.of("status","REVIEW"));
-        assertEquals("REVIEW",service.checkVideo(scheduleId,sessionId,10.,106.,"device",false,video).get("status"));
+        assertThrows(IllegalArgumentException.class,()->service.checkVideo(scheduleId,sessionId,10.,106.,"device",false,video));
+        verify(reviews,never()).submit(any(),any(),any(),anyDouble());
         verify(records,never()).save(any());verifyNoInteractions(images);
     }
     @Test void approvedVideoPersistsOnlyServerDerivedEvidence() {
@@ -79,11 +79,12 @@ class AttendanceImagePersistenceTest {
         verify(images).save(argThat(image->java.util.Arrays.equals(image.getImageData(),new byte[]{5,6})));
         verify(face,never()).normalizeAttendanceImage(any());
     }
-    @Test void pendingReviewBlocksRepeatedVideoBeforeInference() {
-        prepare();when(reviews.pending(any(),any())).thenReturn(true);
-        var video=new org.springframework.mock.web.MockMultipartFile("video","capture.webm","video/webm",new byte[]{1,2});
-        assertThrows(IllegalArgumentException.class,()->service.checkVideo(scheduleId,qr.validateAndGetSessionId("qr"),10.,106.,"device",false,video));
-        verify(face,never()).verifyVideo(any());verify(records,never()).save(any());
+    @Test void pendingReviewAllowsSuccessfulRescan() {
+        prepare(); UUID sessionId=qr.validateAndGetSessionId("qr");
+        var video=new org.springframework.mock.web.MockMultipartFile("video",new byte[]{1,2});
+        when(face.verifyVideo(video)).thenReturn(Map.of("passed",true,"reviewRequired",false,"confidence",.9,"image",new byte[]{5,6}));
+        assertEquals("PRESENT",service.checkVideo(scheduleId,sessionId,10.,106.,"device",false,video).get("status"));
+        verify(reviews).clearPending(eq(sessionId),any());
     }
 
     @Test void videoInferenceRunsAfterPreflightCommitAndBeforeSessionLock() {
@@ -118,17 +119,6 @@ class AttendanceImagePersistenceTest {
         var video=new org.springframework.mock.web.MockMultipartFile("video",new byte[]{1,2});
         when(face.verifyVideo(video)).thenAnswer(invocation -> {
             previous.setManualUpdatedAt(Instant.now());
-            return Map.of("passed",true,"reviewRequired",false,"confidence",.9,"image",new byte[]{5,6});
-        });
-        assertThrows(IllegalArgumentException.class,()->service.checkVideo(scheduleId,sessionId,10.,106.,"device",false,video));
-        verify(records,never()).save(any());verifyNoInteractions(images);
-    }
-
-    @Test void pendingReviewCreatedDuringInferenceCannotBeOverwritten() {
-        prepare();UUID sessionId=qr.validateAndGetSessionId("qr");
-        var video=new org.springframework.mock.web.MockMultipartFile("video",new byte[]{1,2});
-        when(face.verifyVideo(video)).thenAnswer(invocation -> {
-            when(reviews.pending(any(),any())).thenReturn(true);
             return Map.of("passed",true,"reviewRequired",false,"confidence",.9,"image",new byte[]{5,6});
         });
         assertThrows(IllegalArgumentException.class,()->service.checkVideo(scheduleId,sessionId,10.,106.,"device",false,video));

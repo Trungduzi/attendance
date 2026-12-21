@@ -185,6 +185,7 @@ public class FaceService {
             throw new IllegalArgumentException("Video không hợp lệ hoặc camera bị đứng hình. Vui lòng quét lại.");
         }
         if(passed==review || (review && !"review_required".equals(result.get("reason")))) throw invalidAiResponse();
+        if (review) throw new IllegalArgumentException("Chưa xác thực được người thật. Hãy ra nơi đủ sáng, bỏ vật che mặt, nhìn thẳng vào camera và chuyển động tự nhiên trong suốt lần quét, sau đó thử lại.");
         if(!(result.get("frames_checked") instanceof Number count) || count.doubleValue()!=8) throw invalidAiResponse();
         double confidence=finiteScore(result,"confidence",-1), live=finiteScore(result,"liveness_score",0);
         if(!Double.isFinite(faceThreshold)||faceThreshold<=0||faceThreshold>=1) throw invalidAiResponse();

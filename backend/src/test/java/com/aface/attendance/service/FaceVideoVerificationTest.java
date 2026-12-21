@@ -57,8 +57,8 @@ class FaceVideoVerificationTest {
     @Test void uncertainLivenessIsReviewAndNeverPassed() {
         response.put("passed",false);response.put("review_required",true);response.put("reason","review_required");
         response.put("temporal_scores",Map.of("deepfake",.9,"spoof",.9,"temporal",.9));
-        var result=service.verifyVideo(video);
-        assertEquals(false,result.get("passed"));assertEquals(true,result.get("reviewRequired"));
+        var error=assertThrows(IllegalArgumentException.class,()->service.verifyVideo(video));
+        assertTrue(error.getMessage().contains("Ch\u01b0a x\u00e1c th\u1ef1c \u0111\u01b0\u1ee3c ng\u01b0\u1eddi th\u1eadt"));
         response.put("confidence",.3);
         assertThrows(IllegalArgumentException.class,()->service.verifyVideo(video));
     }

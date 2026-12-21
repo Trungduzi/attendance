@@ -36,6 +36,7 @@ class AttendanceSessionServiceTest {
     @Mock AttendanceEventPublisher events;
     @Mock AttendancePolicyService policy;
     @Mock UniversityService university;
+    @Mock AttendanceSessionAuditService audit;
     @InjectMocks AttendanceSessionService service;
 
     final UUID classId = UUID.randomUUID();
@@ -85,6 +86,7 @@ class AttendanceSessionServiceTest {
         assertEquals("old", result.get("qrToken"));
         verify(sessionRepo, never()).save(any());
         verify(qrTokenUtil, never()).generate(any());
+        verifyNoInteractions(audit);
     }
 
     @Test void completedScheduleDoesNotCreateAnotherSession() {
@@ -108,6 +110,7 @@ class AttendanceSessionServiceTest {
         verify(sessionRepo).save(argThat(s -> actor.getId().equals(s.getCreatedBy()) && scheduleId.equals(s.getScheduleId())
                 && classId.equals(s.getCourseClassId()) && s.getQrExpiresAt().isAfter(Instant.now())));
         assertEquals("fresh-qr", result.get("qrToken"));
+        verify(audit).record(argThat(s -> s.getId().equals(result.get("sessionId"))), eq("OPEN"), eq(actor), any(Instant.class));
     }
 
     @Test void cannotCreateForAnotherDay() {
@@ -178,6 +181,7 @@ class AttendanceSessionServiceTest {
         assertEquals(closedAt, session.getClosedAt());
         verify(recordRepo, times(1)).saveAll(anyList());
         verify(events, times(1)).afterCommit(eq(sessionId), anyMap());
+        verify(audit, times(1)).record(eq(session), eq("CLOSE"), isNull(), eq(closedAt));
     }
 
     @Test void closedSessionCannotRefreshQr() {
@@ -202,6 +206,7 @@ class AttendanceSessionServiceTest {
         assertEquals("new-qr", result.get("qrToken"));
         assertEquals(1, session.getReopenCount());
         assertNotNull(session.getReopenedAt());
+        verify(audit).record(eq(session), eq("REOPEN"), isNull(), eq(session.getReopenedAt()));
     }
 
     @Test void automaticallyOpeningNeverReopensAnExistingClosedSession() {
@@ -221,6 +226,42 @@ class AttendanceSessionServiceTest {
         service.closeIfOverdue(sessionId);
         assertEquals("CLOSED", session.getStatus());
         verify(events).afterCommit(eq(sessionId), anyMap());
+        verify(audit).record(eq(session), eq("AUTO_CLOSE"), isNull(), eq(session.getClosedAt()));
+    }
+
+    @Test void autoOpenRecordsSystemEventWithItsActualOpeningTime() {
+        schedule.setStartTime(java.time.LocalTime.of(7, 0));
+        schedule.setEndTime(java.time.LocalTime.of(23, 59));
+        when(scheduleRepo.findByIdForUpdate(scheduleId)).thenReturn(Optional.of(schedule));
+        when(policy.canAutoOpen(eq(schedule), any())).thenReturn(true);
+        when(university.canAutoOpen(classId)).thenReturn(true);
+        service.autoOpen(scheduleId);
+        var saved = org.mockito.ArgumentCaptor.forClass(AttendanceSession.class);
+        verify(sessionRepo).save(saved.capture());
+        verify(audit).record(eq(saved.getValue()), eq("AUTO_OPEN"), isNull(), eq(saved.getValue().getStartedAt()));
+        verifyNoInteractions(access);
+    }
+
+    @Test void eachReopenAndCloseGetsOneEventButQrRefreshDoesNot() {
+        session.setStatus("CLOSED");
+        when(sessionRepo.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        when(scheduleRepo.findByIdForUpdate(scheduleId)).thenReturn(Optional.of(schedule));
+        var actor = User.builder().id(UUID.randomUUID()).role("TEACHER").build();
+        when(access.currentUser()).thenReturn(actor);
+        stubSummary();
+        var reopenNumbers = new ArrayList<Integer>();
+        doAnswer(call -> { reopenNumbers.add(((AttendanceSession) call.getArgument(0)).getReopenCount()); return null; })
+                .when(audit).record(eq(session), eq("REOPEN"), eq(actor), any(Instant.class));
+        service.reopen(sessionId);
+        service.refreshQr(sessionId);
+        service.close(sessionId);
+        service.close(sessionId);
+        service.reopen(sessionId);
+        service.close(sessionId);
+        assertEquals(List.of(1, 2), reopenNumbers);
+        verify(audit, times(2)).record(eq(session), eq("REOPEN"), eq(actor), any(Instant.class));
+        verify(audit, times(2)).record(eq(session), eq("CLOSE"), eq(actor), any(Instant.class));
+        verifyNoMoreInteractions(audit);
     }
 
     @Test void detailReturnsEnrichedSavedRoster() {

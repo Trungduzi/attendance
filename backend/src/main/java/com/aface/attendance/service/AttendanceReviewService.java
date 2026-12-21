@@ -41,6 +41,10 @@ public class AttendanceReviewService {
         return Map.of("sessionId",sessionId,"status","REVIEW","message","Đã gửi yêu cầu kiểm tra cho giảng viên. Chưa ghi nhận có mặt.");
     }
 
+    public void clearPending(UUID sessionId, UUID studentId) {
+        jdbc.update("UPDATE attendance_video_reviews SET status='REJECTED', decided_at=CURRENT_TIMESTAMP, decision_reason='Đã thay thế bằng lượt quét thành công' WHERE session_id=? AND student_id=? AND status='PENDING'", sessionId, studentId);
+    }
+
     public boolean pending(UUID sessionId, UUID studentId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM attendance_video_reviews WHERE session_id=? AND student_id=? AND status='PENDING')", Boolean.class, sessionId, studentId));
     }
