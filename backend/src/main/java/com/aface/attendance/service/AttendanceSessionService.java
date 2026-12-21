@@ -31,6 +31,7 @@ public class AttendanceSessionService {
     private final AttendancePolicyService policy;
     private final UniversityService university;
     private final AcademicTermRepository terms;
+    private final AttendanceSessionAuditService audit;
 
     @Transactional
     public Map<String, Object> create(UUID scheduleId) {
@@ -57,6 +58,7 @@ public class AttendanceSessionService {
                 .createdBy(access.currentUser().getId()).startedAt(Instant.now()).autoCloseAt(deadline).build();
         issueQr(session);
         sessionRepo.save(session);
+        audit.record(session, "OPEN", access.currentUser(), session.getStartedAt());
         return summary(session, true);
     }
 
@@ -73,7 +75,7 @@ public class AttendanceSessionService {
     @Transactional
     public Map<String, Object> close(UUID sessionId) {
         var session = lockedSession(sessionId);
-        closeLocked(session);
+        closeLocked(session, false);
         return summary(session, false);
     }
 
@@ -87,6 +89,7 @@ public class AttendanceSessionService {
                 .autoCloseAt(AttendancePolicyService.end(schedule).plusSeconds(1800)).build();
         issueQr(session);
         sessionRepo.save(session);
+        audit.record(session, "AUTO_OPEN", null, session.getStartedAt());
     }
 
     @Transactional
@@ -98,10 +101,10 @@ public class AttendanceSessionService {
             session.setAutoCloseAt(schedule.getDate().atTime(schedule.getEndTime()).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant().plusSeconds(1800));
             sessionRepo.save(session);
         }
-        if (session.getAutoCloseAt() != null && !session.getAutoCloseAt().isAfter(Instant.now())) closeLocked(session);
+        if (session.getAutoCloseAt() != null && !session.getAutoCloseAt().isAfter(Instant.now())) closeLocked(session, true);
     }
 
-    private void closeLocked(AttendanceSession session) {
+    private void closeLocked(AttendanceSession session, boolean automatic) {
         if ("CLOSED".equals(session.getStatus())) return;
         UUID sessionId = session.getId();
         var recorded = recordRepo.findBySessionId(sessionId).stream()
@@ -118,6 +121,7 @@ public class AttendanceSessionService {
         session.setQrTokenHash(null);
         session.setQrExpiresAt(null);
         sessionRepo.save(session);
+        audit.record(session, automatic ? "AUTO_CLOSE" : "CLOSE", automatic ? null : access.currentUser(), session.getClosedAt());
         events.afterCommit(sessionId, Map.of("type", "session:closed", "sessionId", sessionId.toString(), "status", "CLOSED"));
     }
 
@@ -136,6 +140,7 @@ public class AttendanceSessionService {
         session.setReopenCount(session.getReopenCount() + 1);
         issueQr(session);
         sessionRepo.save(session);
+        audit.record(session, "REOPEN", access.currentUser(), reopenedAt);
         return summary(session, true);
     }
 

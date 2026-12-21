@@ -69,7 +69,7 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
     retry: false
   });
   const [submittedForReview, setSubmittedForReview] = useState(false);
-  const pendingReview = reviews.data?.some((item) => item.status === "PENDING") || (submittedForReview && !reviews.data?.some((item) => item.status !== "PENDING"));
+  const pendingReview = submittedForReview;
   const latestDecision = reviews.data?.find((item) => item.status !== "PENDING");
   useEffect(() => {
     if (reviews.data?.some((item) => item.status !== "PENDING")) void queryClient.invalidateQueries({ queryKey: ["student", userId, "schedules"] });
@@ -398,7 +398,7 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
             </button>
           </div>
         )}
-        {retries.data
+        {!pendingReview && retries.data
           ?.filter((request) => request.scheduleId === scheduleId)
           .map((request) => (
             <section
