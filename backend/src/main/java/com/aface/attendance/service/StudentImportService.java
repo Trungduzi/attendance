@@ -173,7 +173,9 @@ public class StudentImportService {
                     details.add(ImportHistoryDetail.builder().historyId(historyId).rowNum(idx+1).data(dataJson).oldData(oldJson).status("UPDATED").createdIds(createdIds).build());
                     updated++;
                 } else {
-                    User user = User.builder().id(UUID.randomUUID()).username(mssv).passwordHash(passwordEncoder.encode("123456")).role("STUDENT").email(row.getEmail()).enabled(true).build();
+                    User user = User.builder().id(UUID.randomUUID()).username(mssv)
+                        .passwordHash(passwordEncoder.encode(UniversityService.DEFAULT_STUDENT_PASSWORD))
+                        .role("STUDENT").email(row.getEmail()).enabled(true).build();
                     userRepository.save(user);
                     Student s = Student.builder().id(UUID.randomUUID()).userId(user.getId()).mssv(mssv).name(row.getName()).className(course ? null : row.getClassName()).courseYear(row.getCourseYear()).email(row.getEmail()).build();
                     studentRepository.save(s);

@@ -4,6 +4,7 @@ import com.aface.attendance.dto.response.ApiResponse;
 import com.aface.attendance.service.TeacherClassService;
 import com.aface.attendance.service.TeacherAccessService;
 import com.aface.attendance.service.AttendancePolicyService;
+import com.aface.attendance.service.EnrollmentImportService;
 import com.aface.attendance.service.UniversityService;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
@@ -28,12 +29,18 @@ public class TeacherClassController {
     private final TeacherAccessService access;
     private final AttendancePolicyService policy;
     private final UniversityService university;
+    private final EnrollmentImportService enrollmentImport;
     private void requireRosterPermission(UUID classId) {
         access.requireClass(classId);
         if (!policy.get().isTeacherRosterManagementEnabled())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Quản trị viên chưa cho phép giảng viên thay đổi danh sách lớp.");
     }
-    public record WithdrawalInput(String reason) {}
+    public record WithdrawalInput(String reason, String password) {}
+    @GetMapping("/{id}/withdrawn")
+    public Object withdrawn(@PathVariable UUID id) {
+        requireRosterPermission(id);
+        return ApiResponse.success(university.withdrawn(id));
+    }
     @GetMapping("/{id}/roster-permission")
     public ApiResponse<Boolean> rosterPermission(@PathVariable UUID id) {
         access.requireClass(id);
@@ -44,10 +51,30 @@ public class TeacherClassController {
         requireRosterPermission(id);
         return ApiResponse.success(university.enroll(id, input));
     }
+    public record RosterMatch(String mssv, boolean active, boolean hasClass) {}
+    public record RosterPreview(List<RosterMatch> existing, List<String> missing) {}
+
+    @PostMapping("/{id}/enrollments/preview")
+    public ApiResponse<RosterPreview> previewEnrollments(
+            @PathVariable UUID id, @RequestBody EnrollmentImportService.PreviewInput input) {
+        requireRosterPermission(id);
+        var preview = enrollmentImport.preview(id, input);
+        var matches = preview.existing().stream().map(row -> new RosterMatch(row.mssv(), row.active(),
+            row.className() != null && !row.className().isBlank())).toList();
+        return ApiResponse.success(new RosterPreview(matches, preview.missing()));
+    }
+
+    @PostMapping("/{id}/enrollments/{studentId}/restore")
+    public Object restore(@PathVariable UUID id, @PathVariable UUID studentId) {
+        requireRosterPermission(id);
+        university.restore(id, studentId);
+        return ApiResponse.success(null);
+    }
+
     @PatchMapping("/{id}/enrollments/{studentId}/withdraw")
     public ApiResponse<Void> withdraw(@PathVariable UUID id, @PathVariable UUID studentId, @RequestBody WithdrawalInput input) {
         requireRosterPermission(id);
-        university.withdraw(id, studentId, input.reason());
+        university.withdraw(id, studentId, input.reason(), input.password());
         return ApiResponse.success(null);
     }
     @GetMapping public ApiResponse<List<Map<String, Object>>> list() { return ApiResponse.success(service.list()); }

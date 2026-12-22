@@ -1,4 +1,4 @@
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:21-jdk AS development
 WORKDIR /app
 COPY --chmod=755 gradlew ./
 COPY gradle/wrapper/ gradle/wrapper/

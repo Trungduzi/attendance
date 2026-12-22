@@ -2,7 +2,8 @@ import { AcademicTermPicker } from "./academic-term-picker";
 import { Input } from "@/components/ui/input";
 import { useAcademicLookups } from "./academic-data";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Check, ChevronDown, Plus } from "lucide-react";
+import { useRef, useState } from "react";
 
 import axiosInstance from "@/services/api/axios";
 import { toast } from "sonner";
@@ -48,6 +49,146 @@ export function AdministrativeImport() {
 type ClassOption = { code: string; courseCode: string; termId: string; archived: boolean };
 type CourseOption = { code: string; name: string };
 
+function CodePicker({ kind, options, value, onChange, disabled }: {
+  kind: "course" | "class";
+  options: { code: string; name?: string }[];
+  value: string;
+  onChange: (code: string) => void;
+  disabled?: boolean;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [creating, setCreating] = useState(false);
+  const [filter, setFilter] = useState<string | null>(null);
+  const [active, setActive] = useState(-1);
+  const id = `import-${kind}-code`;
+  const isCourse = kind === "course";
+  const title = isCourse ? "Học phần đã có trong hệ thống" : "Lớp đã có trong hệ thống";
+  const label = isCourse ? "học phần" : "lớp học phần";
+  const open = filter !== null;
+  const query = filter?.trim().toLowerCase();
+  const matches = query
+    ? options.filter(({ code, name }) => code.toLowerCase().includes(query) || name?.toLowerCase().includes(query))
+    : options;
+
+  function setSearch(text: string | null) {
+    setFilter(text);
+    setActive(-1);
+  }
+
+  function choose(index: number) {
+    const selected = matches[index];
+    setCreating(!selected);
+    setSearch(null);
+    if (!selected || selected.code !== value) onChange(selected?.code ?? "");
+    input.current?.focus();
+  }
+
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id}>Mã {label}</label>
+      <div className="relative">
+        <Input
+          ref={input}
+          id={id}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls={open ? `${id}-list` : undefined}
+          aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
+          autoComplete="off"
+          placeholder={open ? (isCourse ? "Tìm theo mã hoặc tên học phần" : "Tìm mã lớp học phần")
+            : creating ? `Nhập mã ${label} mới` : `Chọn ${label}`}
+          disabled={disabled}
+          className="pr-11 disabled:bg-slate-100"
+          value={filter ?? value}
+          maxLength={creating && !open ? 50 : undefined}
+          onClick={() => {
+            if (!creating && !open) setSearch("");
+          }}
+          onBlur={() => setSearch(null)}
+          onChange={(event) => {
+            if (creating && !open) onChange(event.target.value);
+            else setSearch(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape") setSearch(null);
+            if (event.key === "Enter" && open && active >= 0) {
+              event.preventDefault();
+              choose(active);
+            }
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              if (!open) setFilter("");
+              if (event.key === "ArrowDown") setActive((active + 1) % (matches.length + 1));
+              else setActive(active <= 0 ? matches.length : active - 1);
+            }
+          }}
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          disabled={disabled}
+          aria-label={`Chọn ${label} có sẵn`}
+          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-600 hover:text-primary disabled:opacity-50"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            input.current?.focus();
+            setSearch(open ? null : "");
+          }}
+        >
+          <ChevronDown aria-hidden="true" className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+        {open && (
+          <div
+            id={`${id}-list`}
+            role="listbox"
+            aria-label={title}
+            className="absolute top-full z-20 mt-1 w-full overflow-hidden rounded-xl border bg-white shadow-lg"
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            <div className="border-b bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700">{title}</div>
+            <div className="max-h-52 overflow-y-auto p-1">
+              {matches.length === 0 && (
+                <p className="px-2 py-3 text-sm text-muted-foreground">
+                  {query ? "Không tìm thấy kết quả" : `Chưa có ${label} nào`}
+                </p>
+              )}
+              {matches.map(({ code, name }, index) => (
+                <div
+                  key={code}
+                  id={`${id}-${index}`}
+                  role="option"
+                  aria-selected={code === value}
+                  ref={active === index ? (node) => node?.scrollIntoView?.({ block: "nearest" }) : undefined}
+                  className={`flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm wrap-anywhere hover:bg-accent ${active === index ? "bg-accent" : ""}`}
+                  onClick={() => choose(index)}
+                >
+                  <span>
+                    <span className="font-medium">{code}</span>
+                    {name && <span className="block text-xs text-muted-foreground">{name}</span>}
+                  </span>
+                  {code === value && <Check aria-hidden="true" className="size-4 shrink-0 text-primary" />}
+                </div>
+              ))}
+            </div>
+            <div
+              id={`${id}-${matches.length}`}
+              role="option"
+              aria-selected={false}
+              className={`flex min-h-11 cursor-pointer items-center gap-2 border-t px-3 text-sm font-semibold text-primary hover:bg-accent ${active === matches.length ? "bg-accent" : ""}`}
+              onClick={() => choose(matches.length)}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              Tạo {label} mới
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function StudentImport({ course, courses = [], classes = [] }: {
   course: boolean; courses?: CourseOption[]; classes?: ClassOption[];
 }) {
@@ -58,12 +199,10 @@ function StudentImport({ course, courses = [], classes = [] }: {
   const [courseCode, setCourseCode] = useState("");
   const [courseName, setCourseName] = useState("");
   const [classCode, setClassCode] = useState("");
-  const [classFilter, setClassFilter] = useState<string | null>(null);
   const existingCourse = courses.find((item) => item.code === courseCode.trim());
   const name = existingCourse?.name ?? courseName;
-  const options = classes.filter((item) => item.termId === termId && item.courseCode === courseCode.trim() && !item.archived);
-  const suggestions = classFilter === null ? [] : options.filter((item) =>
-    item.code.toLowerCase().includes(classFilter.trim().toLowerCase()));
+  const classOptions = classes.filter((item) => item.termId === termId && item.courseCode === courseCode.trim() && !item.archived);
+  const showForm = !course || Boolean(termId);
   const ready = !course || Boolean(termId && courseCode.trim() && name.trim() && classCode.trim());
   const params = course ? { course, termId, courseCode: courseCode.trim(), courseName: name.trim(), classCode: classCode.trim() } : { course };
   const [file, setFile] = useState<File | null>(null);
@@ -136,16 +275,31 @@ function StudentImport({ course, courses = [], classes = [] }: {
         description="Tải danh sách, kiểm tra kết quả và xác nhận trước khi lưu."
       />
       {course && (
-        <fieldset disabled={loading || confirming} className="mb-5">
-          <AcademicTermPicker requireTerm value={termId} onChange={(value) => {
-            setTermId(value); setClassCode(""); setPreview(null);
-          }} />
-          <div className="grid gap-4 sm:grid-cols-3">
-            <label>Mã học phần
-              <Input list="import-courses" placeholder="Chọn hoặc nhập mã" maxLength={50} value={courseCode}
-                onChange={(e) => { setCourseCode(e.target.value); setCourseName(""); setClassCode(""); setPreview(null); }} />
-              <datalist id="import-courses">{courses.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</datalist>
-            </label>
+        <AcademicTermPicker
+          requireTerm
+          value={termId}
+          disabled={loading || confirming}
+          onChange={(value) => {
+            setTermId(value);
+            setClassCode("");
+            setPreview(null);
+          }}
+        />
+      )}
+      {course && showForm && (
+        <fieldset disabled={loading || confirming} className="@container mb-5 min-w-0">
+          <div className="grid gap-4 @2xl:grid-cols-2 @4xl:grid-cols-3">
+            <CodePicker
+              kind="course"
+              options={courses}
+              value={courseCode}
+              onChange={(code) => {
+                setCourseCode(code);
+                setCourseName("");
+                setClassCode("");
+                setPreview(null);
+              }}
+            />
             {existingCourse ? (
               <div className="cursor-default select-none">
                 <span id="import-course-name-label">Tên học phần</span>
@@ -155,46 +309,32 @@ function StudentImport({ course, courses = [], classes = [] }: {
               </div>
             ) : (
               <label>Tên học phần
-                <Input value={name} maxLength={255}
+                <Input value={name} maxLength={255} disabled={!courseCode.trim()} className="disabled:bg-slate-100"
                   onChange={(e) => { setCourseName(e.target.value); setPreview(null); }} />
               </label>
             )}
-            <div className="relative" onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setClassFilter(null);
-            }} onKeyDown={(event) => {
-              if (event.key === "Escape") setClassFilter(null);
-            }}>
-              <label htmlFor="import-class-code">Mã lớp học phần</label>
-              <Input id="import-class-code" autoComplete="off" placeholder="Chọn lớp hoặc nhập mã mới"
-                value={classCode} maxLength={50}
-                onFocus={() => setClassFilter("")} onClick={() => setClassFilter("")}
-                onChange={(event) => {
-                  setClassCode(event.target.value);
-                  setClassFilter(event.target.value);
-                  setPreview(null);
-                }} />
-              {suggestions.length > 0 && (
-                <ul aria-label="Lớp học phần đã tạo" className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border bg-white p-1 shadow-md">
-                  {suggestions.map((item) => (
-                    <li key={item.code}>
-                      <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted"
-                        onClick={() => { setClassCode(item.code); setPreview(null); setClassFilter(null); }}>
-                        {item.code}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <CodePicker
+              key={`${termId}-${courseCode}`}
+              kind="class"
+              disabled={!courseCode.trim()}
+              options={classOptions}
+              value={classCode}
+              onChange={(code) => {
+                setClassCode(code);
+                setPreview(null);
+              }}
+            />
           </div>
         </fieldset>
       )}
-      <FormSection title="Tải tệp dữ liệu" description={columns}>
-        <ExcelDropzone onFile={(selected) => void previewFile(selected)} hint={course ? "Lớp chưa có sẽ được tạo. Sinh viên đã có trong lớp sẽ được bỏ qua." : columns} disabled={loading || confirming} />
-      </FormSection>
-      {file && (
+      {showForm && (
+        <FormSection title="Tải tệp dữ liệu" description={columns}>
+          <ExcelDropzone onFile={(selected) => void previewFile(selected)} hint={course ? "Lớp chưa có sẽ được tạo. Sinh viên đã có trong lớp sẽ được bỏ qua." : columns} disabled={loading || confirming} />
+        </FormSection>
+      )}
+      {showForm && file && (
         <p className="mt-3 text-sm">
-          Tệp: {file.name} {loading && "(đang đọc…)"}{!ready && " · Điền thông tin học kỳ, học phần và lớp để xem trước."}
+          Tệp: {file.name} {loading && "(đang đọc…)"}{!ready && " · Điền thông tin học phần và lớp để xem trước."}
         </p>
       )}
 

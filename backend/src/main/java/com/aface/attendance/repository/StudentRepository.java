@@ -4,6 +4,7 @@ import com.aface.attendance.entity.Student;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,6 +12,7 @@ import java.util.UUID;
 
 public interface StudentRepository extends JpaRepository<Student, UUID> {
     Optional<Student> findByMssv(String mssv);
+    List<Student> findByMssvIn(Collection<String> mssvs);
     boolean existsByMssv(String mssv);
     Optional<Student> findByUserId(UUID userId);
 

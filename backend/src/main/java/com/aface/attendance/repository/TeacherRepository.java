@@ -12,6 +12,8 @@ public interface TeacherRepository extends JpaRepository<Teacher, UUID> {
             """, nativeQuery = true)
     boolean hasHiddenIdentity(String code, String email);
 
+    boolean existsByCode(String code);
+    boolean existsByEmailIgnoreCase(String email);
     Optional<Teacher> findByCode(String code);
     Optional<Teacher> findByName(String name);
     Optional<Teacher> findByEmail(String email);

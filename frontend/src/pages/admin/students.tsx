@@ -8,7 +8,7 @@ export default function StudentsPage() {
       endpoint="/admin/directory/students"
       detailBase="/admin/students"
       codeKey="mssv"
-      importPath="/admin/import-students"
+      importPath="/admin/import-administrative-students"
       columns={[
         { key: "className", label: "Lớp hành chính" },
         { key: "courseYear", label: "Khóa" },

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 
 import { academicApi, academicRoot, useAcademicLookups } from "./academic-data";
 import { AcademicEmpty, AcademicSelect, Field, Pager } from "./academic-ui";
+import { AddStudent } from "./add-student";
 
 export default function AdministrativeClassesPage() {
   const [params, setParams] = useSearchParams();
@@ -44,9 +45,12 @@ export default function AdministrativeClassesPage() {
         title="Lớp hành chính"
         description="Sĩ số hồ sơ sinh viên theo lớp và khóa. Sinh viên trong một lớp hành chính có thể đăng ký nhiều lớp học phần khác nhau."
         actions={
-          <Button asChild variant="outline">
-            <Link to="/admin/course-classes">Lớp học phần & điểm danh</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <AddStudent />
+            <Button asChild variant="outline">
+              <Link to="/admin/course-classes">Lớp học phần & điểm danh</Link>
+            </Button>
+          </div>
         }
       />
       <section className="workspace-panel overflow-hidden">
@@ -91,6 +95,7 @@ export default function AdministrativeClassesPage() {
                     <td className="p-4">{c.courseYear || "Chưa xác định"}</td>
                     <td className="p-4 tabular-nums">{c.studentCount}</td>
                     <td className="p-4">
+                      {c.className && <AddStudent group={c.className} year={c.courseYear} />}
                       <Button asChild variant="ghost">
                         <Link
                           to={`/admin/students?className=${encodeURIComponent(c.className || "")}&courseYear=${encodeURIComponent(c.courseYear || "")}`}

@@ -4,6 +4,8 @@ import com.aface.attendance.entity.*;
 import com.aface.attendance.repository.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -19,12 +21,16 @@ class UniversityServiceTest {
     @Mock CourseClassRepository classes;
     @Mock CourseRepository courses;
     @Mock TeacherRepository teachers;
+    @Mock UserRepository users;
     @Mock StudentRepository students;
     @Mock EnrollmentRepository enrollments;
     @Mock AttendanceSessionRepository sessions;
     @Mock ScheduleRepository schedules;
+    @Mock RoomRepository rooms;
+    @Mock LessonTimeSlotService slots;
     @Mock TeacherAccessService access;
     @Mock NamedParameterJdbcTemplate jdbc;
+    @Mock org.springframework.security.crypto.password.PasswordEncoder encoder;
     @InjectMocks UniversityService service;
     final UUID classId=UUID.randomUUID(),termId=UUID.randomUUID(),studentId=UUID.randomUUID();
     final AcademicTerm term=AcademicTerm.builder().id(termId).academicYear("2026-2027").name("HK1").startDate(LocalDate.of(2026,8,1)).endDate(LocalDate.of(2026,12,31)).build();
@@ -35,8 +41,262 @@ class UniversityServiceTest {
         when(terms.findByIdForUpdate(termId)).thenReturn(Optional.of(term));
         lenient().when(classes.findByIdForUpdate(classId)).thenReturn(Optional.of(cc));
     }
-    void student() { when(students.findByMssv("SV01")).thenReturn(Optional.of(Student.builder().id(studentId).mssv("SV01").build())); }
+    void student() { when(students.findByMssvIn(Set.of("SV01"))).thenReturn(List.of(Student.builder().id(studentId).mssv("SV01").build())); }
     void actor() { when(access.currentUser()).thenReturn(User.builder().id(UUID.randomUUID()).role("ADMIN").build()); }
+
+    EnrollmentImportService importer() {
+        return new EnrollmentImportService(service, students, enrollments, users, encoder);
+    }
+    EnrollmentImportService.NewStudent newStudent() {
+        return new EnrollmentImportService.NewStudent("SV02", "Bình", "CT8", "K8", null);
+    }
+    void validPassword() {
+        when(access.currentUser()).thenReturn(User.builder().id(UUID.randomUUID()).role("ADMIN").passwordHash("admin-hash").build());
+        when(encoder.matches("pw", "admin-hash")).thenReturn(true);
+    }
+
+    @Test void previewMatchesKnownStudentsEvenWithoutAdministrativeClass() {
+        mutableClass();
+        when(students.findByMssvIn(Set.of("SV01", "SV02", "SV03"))).thenReturn(List.of(
+            Student.builder().id(studentId).mssv("SV01").name("An").className("CT8").courseYear("K8").build(),
+            Student.builder().id(UUID.randomUUID()).mssv("SV03").name("Chi").build()));
+        when(enrollments.findByCourseClassId(classId)).thenReturn(List.of(Enrollment.builder().studentId(studentId).build()));
+        var result = importer().preview(classId, new EnrollmentImportService.PreviewInput(
+            List.of(" SV03 ", "SV01", "SV02", "SV03")));
+        assertEquals(List.of(
+            new EnrollmentImportService.Existing("SV03", "Chi", null, null, false),
+            new EnrollmentImportService.Existing("SV01", "An", "CT8", "K8", true)), result.existing());
+        assertEquals(List.of("SV02"), result.missing());
+        verifyNoInteractions(users, encoder, jdbc);
+        verify(students, never()).saveAll(any());
+        verify(enrollments, never()).saveAll(any());
+    }
+
+    @Test void existingStudentsOnlyNeedNoCreationPassword() {
+        mutableClass(); student(); actor();
+        var result = importer().confirm(classId, new EnrollmentImportService.ConfirmInput(
+            List.of("SV01"), List.of(), "REGULAR", null));
+        assertEquals(Map.of("created", 1, "skipped", 0, "newProfiles", 0), result);
+        verifyNoInteractions(users, encoder);
+        verify(students, never()).saveAll(any());
+    }
+
+    @Test void missingOrInvalidPasswordPreventsAllWritesForMixedSelection() {
+        actor();
+        for (String password : Arrays.asList(null, " ", "wrong")) {
+            var input = new EnrollmentImportService.ConfirmInput(List.of("SV01"), List.of(newStudent()), "REGULAR", password);
+            assertEquals("Mật khẩu xác nhận không đúng",
+                assertThrows(IllegalArgumentException.class, () -> importer().confirm(classId, input)).getMessage());
+        }
+        verifyNoInteractions(students, users, enrollments, jdbc);
+        verify(encoder, never()).encode(any());
+    }
+
+    @Test void validPasswordCreatesNewAccountsAndEnrollsSelectedStudents() {
+        mutableClass(); validPassword();
+        cc.setCapacity(3);
+        when(students.findByMssvIn(Set.of("SV01","SV02","SV03"))).thenReturn(List.of(
+            Student.builder().id(studentId).mssv("SV01").build()));
+        when(encoder.encode("123456")).thenReturn("hash1", "hash2");
+        var third = new EnrollmentImportService.NewStudent("SV03", "Chi", null, null, "chi@example.edu");
+        var input = new EnrollmentImportService.ConfirmInput(List.of("SV01"), List.of(newStudent(), third), "RETAKE", "pw");
+        var result = importer().confirm(classId, input);
+        assertEquals(Map.of("created", 3, "skipped", 0, "newProfiles", 2), result);
+        var accounts = ArgumentCaptor.<List<User>>captor();
+        var profiles = ArgumentCaptor.<List<Student>>captor();
+        var roster = ArgumentCaptor.<List<Enrollment>>captor();
+        verify(users).saveAll(accounts.capture());
+        verify(students).saveAll(profiles.capture());
+        verify(enrollments).saveAll(roster.capture());
+        assertEquals(2, accounts.getValue().size());
+        assertEquals(2, profiles.getValue().size());
+        assertEquals(3, roster.getValue().size());
+        assertEquals(studentId, roster.getValue().getFirst().getStudentId());
+        for (int i = 0; i < 2; i++) {
+            var user = accounts.getValue().get(i);
+            var profile = profiles.getValue().get(i);
+            assertEquals(profile.getMssv(), user.getUsername());
+            assertEquals("STUDENT", user.getRole());
+            assertEquals("hash" + (i+1), user.getPasswordHash());
+            assertEquals(user.getId(), profile.getUserId());
+            assertEquals(i == 0 ? "SV02@actvn.edu.vn" : "chi@example.edu", profile.getEmail());
+            assertEquals(profile.getEmail(), user.getEmail());
+            assertEquals(profile.getId(), roster.getValue().get(i+1).getStudentId());
+        }
+        assertTrue(roster.getValue().stream().allMatch(e ->
+            "RETAKE".equals(e.getStudyType()) && classId.equals(e.getCourseClassId())));
+    }
+
+    @Test void rejectsProfileConflictsAndInvalidRows() {
+        var duplicates = new EnrollmentImportService.ConfirmInput(List.of(" SV02 "), List.of(newStudent()), null, "pw");
+        var incomplete = new EnrollmentImportService.NewStudent("SV03", " ", null, null, null);
+        assertThrows(IllegalArgumentException.class, () -> importer().confirm(classId, duplicates));
+        assertThrows(IllegalArgumentException.class, () -> importer().confirm(classId,
+            new EnrollmentImportService.ConfirmInput(List.of(), List.of(incomplete), null, "pw")));
+        assertThrows(IllegalArgumentException.class, () -> importer().preview(classId,
+            new EnrollmentImportService.PreviewInput(Collections.nCopies(1001,"SV02"))));
+        verifyNoInteractions(students, users, enrollments, jdbc, encoder);
+    }
+
+    @Test void staleOrOverCapacityConfirmCreatesNoAccounts() {
+        mutableClass(); validPassword();
+        var input = new EnrollmentImportService.ConfirmInput(List.of("SV01"), List.of(newStudent()), "REGULAR", "pw");
+        var known = Student.builder().id(studentId).mssv("SV01").build();
+        var stale = Student.builder().id(UUID.randomUUID()).mssv("SV02").build();
+        when(students.findByMssvIn(Set.of("SV01","SV02"))).thenReturn(List.of(known, stale)).thenReturn(List.of(known));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> importer().confirm(classId, input)).getMessage().contains("SV02"));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> importer().confirm(classId, input)).getMessage().contains("sức chứa"));
+        verify(users, never()).saveAll(any());
+        verify(students, never()).saveAll(any());
+        verify(enrollments, never()).saveAll(any());
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test void createsTeacherWithLinkedAccountAndEncodedInitialPassword() {
+        when(encoder.encode("password")).thenReturn("encoded");
+        service.createTeacher(new UniversityService.TeacherInput(" GV_01 ", " An ", "an@example.edu", "password"));
+        var account = ArgumentCaptor.forClass(User.class);
+        var profile = ArgumentCaptor.forClass(Teacher.class);
+        verify(users).save(account.capture());
+        verify(teachers).save(profile.capture());
+        User user = account.getValue();
+        Teacher teacher = profile.getValue();
+        assertNotNull(user.getId());
+        assertEquals(user.getId(), teacher.getUserId());
+        assertEquals("GV_01", user.getUsername());
+        assertEquals("TEACHER", user.getRole());
+        assertTrue(user.getEnabled());
+        assertEquals("encoded", user.getPasswordHash());
+        assertEquals("GV_01", teacher.getCode());
+        assertEquals("An", teacher.getName());
+        assertEquals("an@example.edu", teacher.getEmail());
+        assertEquals(teacher.getEmail(), user.getEmail());
+    }
+
+    @Test void teacherEmailIsOptional() {
+        when(encoder.encode("password")).thenReturn("encoded");
+        service.createTeacher(new UniversityService.TeacherInput("GV-1", "An", "", "password"));
+        verify(users).save(argThat(user -> user.getEmail() == null));
+        verify(teachers).save(argThat(teacher -> teacher.getEmail() == null));
+        verify(teachers, never()).existsByEmailIgnoreCase(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"email", "username", "code", "hidden"})
+    void rejectsTeacherIdentityConflictsWithoutOverwritingProfilesOrAccounts(String conflict) {
+        var input = new UniversityService.TeacherInput("GV1", "An", "an@example.edu", "password");
+        switch (conflict) {
+            case "email" -> when(teachers.existsByEmailIgnoreCase("an@example.edu")).thenReturn(true);
+            case "username" -> when(users.existsByUsername("GV1")).thenReturn(true);
+            case "code" -> when(teachers.existsByCode("GV1")).thenReturn(true);
+            case "hidden" -> when(teachers.hasHiddenIdentity("GV1", "an@example.edu")).thenReturn(true);
+        }
+        assertThrows(IllegalArgumentException.class, () -> service.createTeacher(input));
+        verify(users, never()).save(any());
+        verify(teachers, never()).save(any());
+        verifyNoInteractions(encoder);
+    }
+
+    @Test void rejectsInvalidTeacherProfilesAndMissingOrInvalidPasswords() {
+        for (String code : List.of(" ", "GV 1", "G".repeat(31)))
+            assertThrows(IllegalArgumentException.class, () -> service.createTeacher(
+                new UniversityService.TeacherInput(code, "An", null, "password")));
+        assertThrows(IllegalArgumentException.class, () -> service.createTeacher(
+            new UniversityService.TeacherInput("GV1", " ", null, "password")));
+        for (String password : Arrays.asList(null, "short", "        ", "ấ".repeat(25)))
+            assertThrows(IllegalArgumentException.class, () -> service.createTeacher(
+                new UniversityService.TeacherInput("GV1", "An", null, password)));
+        verify(users, never()).save(any());
+        verify(teachers, never()).save(any());
+        verifyNoInteractions(encoder);
+    }
+
+    @Test void directoryCreatesStudentWithEncodedDefaultPasswordAndNoEnrollment() {
+        when(encoder.encode("123456")).thenReturn("encoded-default");
+        when(users.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
+        service.createStudent(new UniversityService.StudentInput("SV01","An","A","K1",null,null,null,null));
+        verify(users).save(argThat(user -> "SV01".equals(user.getUsername())
+            && "STUDENT".equals(user.getRole()) && "encoded-default".equals(user.getPasswordHash())));
+        verify(students).save(argThat(student -> "SV01".equals(student.getMssv())
+            && "A".equals(student.getClassName()) && "K1".equals(student.getCourseYear())));
+        verifyNoInteractions(enrollments);
+    }
+
+    @Test void defaultDoesNotReplaceInvalidCustomPasswordsOrMissingCoursePasswords() {
+        assertThrows(IllegalArgumentException.class, () -> service.createStudent(
+            new UniversityService.StudentInput("SV01","An","A","K1",null,"short",null,null)));
+        assertThrows(IllegalArgumentException.class, () -> service.createStudent(
+            new UniversityService.StudentInput("SV01","An","A","K1",null,null,classId,"REGULAR")));
+        verify(users, never()).save(any());
+    }
+
+    @Test void createsStudentAndEnrollsInCourse() {
+        mutableClass();
+        actor();
+        when(encoder.encode("password")).thenReturn("hash");
+        when(users.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
+        when(students.save(any(Student.class))).thenAnswer(call -> {
+            Student saved = call.getArgument(0);
+            when(students.findByMssvIn(Set.of(saved.getMssv()))).thenReturn(List.of(saved));
+            return saved;
+        });
+        service.createStudent(new UniversityService.StudentInput("SV01","An","A","K1",null,"password",classId,"RETAKE"));
+        verify(users).save(argThat(u -> "hash".equals(u.getPasswordHash()) && "STUDENT".equals(u.getRole())));
+        verify(students).save(argThat(s -> "A".equals(s.getClassName()) && s.getUserId()!=null));
+        verify(enrollments).saveAll(anyList());
+    }
+
+    @Test void rejectsDuplicateStudentBeforeCreatingAccount() {
+        when(students.existsByMssv("SV01")).thenReturn(true);
+        assertThrows(IllegalArgumentException.class, () -> service.createStudent(
+            new UniversityService.StudentInput("SV01","An","A","K1",null,"password",null,null)));
+        verifyNoInteractions(users);
+    }
+
+    @Test void changingGroupNeedsConfirmationAndLeavesCoursesAlone() {
+        var student = Student.builder().id(studentId).className("A").courseYear("K1").build();
+        when(students.findById(studentId)).thenReturn(Optional.of(student));
+        assertThrows(IllegalArgumentException.class, () -> service.assignGroup(studentId,
+            new UniversityService.GroupInput("B","K2",false)));
+        assertEquals("A",student.getClassName());
+        service.assignGroup(studentId, new UniversityService.GroupInput("B","K2",true));
+        assertEquals("B",student.getClassName());
+        assertEquals("K2",student.getCourseYear());
+        verifyNoInteractions(enrollments);
+    }
+
+    @Test void createsMissingRoomWithLesson() {
+        mutableClass();
+        actor();
+        when(rooms.save(any(Room.class))).thenAnswer(call -> call.getArgument(0));
+        service.addLesson(classId, new UniversityService.LessonInput(LocalDate.of(2026,9,1), " A101 ", 1, 3));
+        var room = ArgumentCaptor.forClass(Room.class);
+        verify(rooms).save(room.capture());
+        assertEquals("A101", room.getValue().getName());
+        assertEquals(100, room.getValue().getRadiusM());
+        assertNotNull(room.getValue().getId());
+        verify(schedules).save(argThat(lesson -> room.getValue().getId().equals(lesson.getRoomId())));
+    }
+
+    @Test void reusesExistingRoomWithLesson() {
+        mutableClass();
+        actor();
+        var room = Room.builder().id(UUID.randomUUID()).name("A101").build();
+        when(rooms.findByName("A101")).thenReturn(Optional.of(room));
+        service.addLesson(classId, new UniversityService.LessonInput(LocalDate.of(2026,9,1), "A101", 1, 3));
+        verify(rooms, never()).save(any());
+        verify(schedules).save(argThat(lesson -> room.getId().equals(lesson.getRoomId())));
+    }
+
+    @Test void createsTermWithTrimmedFieldsAndRejectsDuplicates() {
+        var input = new UniversityService.TermInput(" 2026-2027 ", " HK1 ", LocalDate.of(2026,9,1), LocalDate.of(2027,1,1));
+        when(terms.save(any(AcademicTerm.class))).thenAnswer(call -> call.getArgument(0));
+        var saved = service.createTerm(input);
+        assertEquals("2026-2027", saved.getAcademicYear());
+        assertEquals("HK1", saved.getName());
+        when(terms.existsByAcademicYearAndName("2026-2027","HK1")).thenReturn(true);
+        assertThrows(IllegalArgumentException.class, () -> service.createTerm(input));
+    }
 
     @Test void rejectsInvalidOrExcessivelyLongTermDates() {
         assertThrows(IllegalArgumentException.class,()->UniversityService.validateDates(null,LocalDate.now()));
@@ -68,24 +328,31 @@ class UniversityServiceTest {
     @Test void duplicateEnrollmentIsIdempotentAndDoesNotRewriteStudyType() {
         mutableClass(); student();
         var e=Enrollment.builder().studentId(studentId).courseClassId(classId).studyType("REGULAR").build();
-        when(enrollments.findById(new EnrollmentId(studentId,classId))).thenReturn(Optional.of(e));
+        when(enrollments.findByCourseClassId(classId)).thenReturn(List.of(e));
         var result=service.enroll(classId,new UniversityService.EnrollmentInput(List.of("SV01"),"RETAKE"));
         assertEquals(0,result.get("created"));assertEquals(1,result.get("skipped"));assertEquals("REGULAR",e.getStudyType());
     }
     @Test void withdrawalPreservesEnrollmentAndRequiresReason() {
         mutableClass();
-        assertThrows(IllegalArgumentException.class,()->service.withdraw(classId,studentId,"  "));
+        assertThrows(IllegalArgumentException.class,()->service.withdraw(classId,studentId,"  ",null));
         var e=Enrollment.builder().studentId(studentId).courseClassId(classId).build();
         when(enrollments.findById(new EnrollmentId(studentId,classId))).thenReturn(Optional.of(e));
         when(students.findById(studentId)).thenReturn(Optional.of(Student.builder().mssv("SV01").build()));actor();
-        service.withdraw(classId,studentId,"Chuyen lop");
+        when(encoder.matches(anyString(),isNull())).thenAnswer(call -> "pw".equals(call.getArgument(0)));
+        assertThrows(IllegalArgumentException.class,()->service.withdraw(classId,studentId,"  ","pw"));
+        assertThrows(IllegalArgumentException.class,()->service.withdraw(classId,studentId,"Chuyen lop","bad"));
+        service.withdraw(classId,studentId,"Chuyen lop","pw");
         assertEquals("WITHDRAWN",e.getStatus());assertNotNull(e.getWithdrawnAt());
         verify(enrollments).save(e);verify(enrollments,never()).delete(any());
+        service.restore(classId,studentId);
+        assertEquals("ACTIVE",e.getStatus());
+        assertNull(e.getWithdrawnAt());
+        assertNull(e.getWithdrawalReason());
     }
     @Test void withdrawnEnrollmentCanBeReactivatedWithoutDeletingHistory() {
         mutableClass();student();actor();
         var e=Enrollment.builder().studentId(studentId).courseClassId(classId).status("WITHDRAWN").withdrawnAt(Instant.now()).withdrawalReason("Old reason").build();
-        when(enrollments.findById(new EnrollmentId(studentId,classId))).thenReturn(Optional.of(e));
+        when(enrollments.findByCourseClassIdAndStatus(classId, "WITHDRAWN")).thenReturn(List.of(e));
         service.enroll(classId,new UniversityService.EnrollmentInput(List.of("SV01"),"IMPROVEMENT"));
         assertEquals("ACTIVE",e.getStatus());assertEquals("IMPROVEMENT",e.getStudyType());assertNull(e.getWithdrawnAt());
     }

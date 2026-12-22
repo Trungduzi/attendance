@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 public interface EnrollmentRepository extends JpaRepository<Enrollment, EnrollmentId> {
+    List<Enrollment> findByCourseClassIdAndStatus(UUID courseClassId, String status);
     @Query("select e from Enrollment e where e.studentId = :studentId and e.status = 'ACTIVE'")
     List<Enrollment> findByStudentId(UUID studentId);
     @Query("select e from Enrollment e where e.courseClassId = :courseClassId and e.status = 'ACTIVE'")
