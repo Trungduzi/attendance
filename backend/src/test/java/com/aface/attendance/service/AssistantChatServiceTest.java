@@ -139,4 +139,36 @@ class AssistantChatServiceTest {
             assertThrows(IllegalArgumentException.class, () -> service.teacherChat(message));
         verifyNoInteractions(students);
     }
+
+    String delta(Object data) throws Exception {
+        return "data: " + mapper.writeValueAsString(Map.of("choices", List.of(Map.of("delta", data)))) + "\n\n";
+    }
+
+    @Test void teacherStreamCombinesToolArgumentsAndOnlyEmitsAnswer() throws Exception {
+        var first = Map.of("index", 0, "id", "call-1", "function", Map.of("name", "find_student", "arguments", "{\"mssv\":\"SV"));
+        var last = Map.of("index", 0, "function", Map.of("arguments", "001\"}"));
+        server.expect(requestTo("http://qwen/v1/chat/completions"))
+                .andExpect(jsonPath("$.stream").value(true))
+                .andExpect(jsonPath("$.reasoning_effort").value("none"))
+                .andRespond(withSuccess(delta(Map.of("tool_calls", List.of(first))) +
+                        delta(Map.of("tool_calls", List.of(last))) + "data: [DONE]\n\n", MediaType.TEXT_EVENT_STREAM));
+        server.expect(requestTo("http://qwen/v1/chat/completions"))
+                .andExpect(jsonPath("$.messages[3].tool_call_id").value("call-1"))
+                .andRespond(withSuccess(delta(Map.of("reasoning","hidden")) + delta(Map.of("content","Xin ")) +
+                        delta(Map.of("content","chào")) + "data: [DONE]\n\n", MediaType.TEXT_EVENT_STREAM));
+        var parts = new ArrayList<String>();
+        service.teacherChat("SV001", parts::add);
+        verify(students).findByMssvForTeacher("SV001", teacherId);
+        assertEquals(List.of("Xin ", "chào"), parts);
+    }
+
+    @Test void rejectsIncompleteStreamAfterEmittingFirstText() throws Exception {
+        ReflectionTestUtils.setField(service, "thinkingEnabled", true);
+        server.expect(requestTo("http://qwen/v1/chat/completions"))
+                .andExpect(jsonPath("$.reasoning_effort").doesNotExist())
+                .andRespond(withSuccess(delta(Map.of("content","partial")), MediaType.TEXT_EVENT_STREAM));
+        var parts = new ArrayList<String>();
+        assertThrows(org.springframework.web.client.RestClientException.class, () -> service.adminChat("hello", parts::add));
+        assertEquals(List.of("partial"), parts);
+    }
 }
