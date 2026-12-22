@@ -22,4 +22,9 @@ public class AdminAssistantController {
     public ApiResponse<Map<String, String>> chat(@RequestBody ChatRequest request) throws Exception {
         return ApiResponse.success(assistant.adminChat(request.message()));
     }
+
+    @PostMapping(value = "/chat/stream", produces = "application/x-ndjson")
+    public void stream(@RequestBody ChatRequest request, jakarta.servlet.http.HttpServletResponse response) throws Exception {
+        AssistantStream.write(response, emit -> assistant.adminChat(request.message(), emit));
+    }
 }

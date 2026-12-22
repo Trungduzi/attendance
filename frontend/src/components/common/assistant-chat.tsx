@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Bot, FileSpreadsheet, LoaderCircle, MessageCircle, Paperclip, Send, X } from "lucide-react";
 import { useLocation } from "react-router-dom";
+import { streamReply } from "@/services/api/assistant-stream";
 import axiosInstance from "@/services/api/axios";
 import { Button } from "@/components/ui/button";
 
@@ -23,6 +24,8 @@ export default function AssistantChat({ role }: { role: "ADMIN" | "TEACHER" }) {
   const [input, setInput] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     const conversation = conversationRef.current;
@@ -33,12 +36,25 @@ export default function AssistantChat({ role }: { role: "ADMIN" | "TEACHER" }) {
     const text = input.trim();
     if (!text || busy) return;
     setInput(""); append("user", text); setBusy(true);
+    const controller = new AbortController();
+    active.current = controller;
+    const path = `/${isAdmin ? "admin" : "teacher"}/assistant/chat`;
+    let answer = "";
     try {
-      const { data } = await axiosInstance.post<{ reply: string }>(`/${isAdmin ? "admin" : "teacher"}/assistant/chat`, { message: text }, { silent: true });
-      append("assistant", data.reply);
+      await streamReply(path, text, controller.signal, (part) => {
+        const first = !answer;
+        answer += part;
+        const reply: Message = { role: "assistant", text: answer };
+        setMessages((old) => [...(first ? old : old.slice(0, -1)), reply]);
+      });
     } catch {
-      append("assistant", "Chưa kết nối được trợ lý AI. Anh thử gửi lại sau ít phút nhé.");
-    } finally { setBusy(false); }
+      if (!controller.signal.aborted) append("assistant", answer
+        ? "Phản hồi bị gián đoạn. Vui lòng thử lại."
+        : "Chưa kết nối được trợ lý AI. Vui lòng thử lại sau.");
+    } finally {
+      active.current = null;
+      setBusy(false);
+    }
   }
   async function upload(selected: File) {
     if (!isAdmin || busy) return;
