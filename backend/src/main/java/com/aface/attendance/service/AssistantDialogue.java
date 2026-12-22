@@ -4,7 +4,11 @@ import java.util.List;
 import static com.aface.attendance.service.AssistantGuide.contains;
 
 final class AssistantDialogue {
-    record Reply(String topic, String text) {}
+    record Reply(String topic, String text, boolean generative) {
+        Reply(String topic, String text) {
+            this(topic, text, !PERSONAL.equals(topic) && !OTHER.equals(topic));
+        }
+    }
 
     static Reply guide(AssistantGuide.Topic topic) {
         return new Reply(topic.title(), topic.answer());
@@ -26,7 +30,7 @@ final class AssistantDialogue {
             DASHBOARD, CONFIRM, RECALL, SOCIAL, OTHER, PERSONAL, UNKNOWN);
 
     static Reply lookup(String result) {
-        return new Reply(LOOKUP, result);
+        return new Reply(LOOKUP, result, false);
     }
 
     static Reply unknown(boolean aface) {
@@ -36,6 +40,12 @@ final class AssistantDialogue {
     // Read only known labels, even when the Redis value is malformed or no longer supported.
     private static boolean allowed(String label, boolean teacher) {
         return LABELS.contains(label) || AssistantGuide.byTitle(label, teacher).isPresent();
+    }
+
+    static List<String> context(List<String> history, boolean teacher) {
+        return history.stream().filter(label -> allowed(label, teacher))
+                .filter(label -> !PERSONAL.equals(label) && !OTHER.equals(label))
+                .limit(10).toList().reversed();
     }
 
     private static String features(boolean teacher) {

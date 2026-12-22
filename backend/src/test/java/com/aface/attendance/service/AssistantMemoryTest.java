@@ -29,7 +29,7 @@ class AssistantMemoryTest {
     final AssistantMemory memory = new AssistantMemory(null, clock::get);
     final StudentRepository students = mock(StudentRepository.class);
     final AssistantChatService service = new AssistantChatService(students, mock(TeacherRepository.class),
-            memory, "http://localhost:1/v1", "qwen3", "");
+            memory, mock(AssistantGenerator.class));
     final UUID account = UUID.randomUUID(), session = UUID.randomUUID();
 
     MockHttpServletResponse login(UUID user, UUID id) {

@@ -5,8 +5,7 @@ import java.util.*;
 import java.util.regex.Pattern;
 
 /**
- * Only reviewed help text is displayed. The model can select a topic, never
- * supply its contents.
+ * Role-scoped sources for Qwen and local answers when generation is unavailable.
  */
 final class AssistantGuide {
     record Topic(String title, String keywords, String answer) {
