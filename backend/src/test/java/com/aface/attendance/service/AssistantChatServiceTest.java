@@ -26,7 +26,7 @@ class AssistantChatServiceTest {
     final TeacherRepository teachers = mock(TeacherRepository.class);
     final ObjectMapper mapper = new ObjectMapper();
     final UUID userId = UUID.randomUUID(), teacherId = UUID.randomUUID();
-    final AssistantChatService service = new AssistantChatService(students, teachers, "http://qwen/v1", "qwen3", "");
+    final AssistantChatService service = new AssistantChatService(students, teachers, new AssistantMemory(null, System::nanoTime), "http://qwen/v1", "qwen3", "");
     final RestClient.Builder builder = RestClient.builder().baseUrl("http://qwen/v1");
     final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 
