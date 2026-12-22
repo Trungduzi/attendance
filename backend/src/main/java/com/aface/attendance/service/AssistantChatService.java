@@ -4,13 +4,9 @@ import com.aface.attendance.entity.Student;
 import com.aface.attendance.entity.User;
 import com.aface.attendance.repository.StudentRepository;
 import com.aface.attendance.repository.TeacherRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
@@ -21,28 +17,15 @@ import java.util.function.Function;
 public class AssistantChatService {
     private final StudentRepository students;
     private final TeacherRepository teachers;
-    private final RestClient client;
-    private final String model;
     private final AssistantMemory memory;
+    private final AssistantGenerator generator;
 
-    @Value("${app.assistant.thinking-enabled:false}")
-    private boolean thinkingEnabled;
-
-    public AssistantChatService(StudentRepository students, TeacherRepository teachers, AssistantMemory memory,
-            @Value("${app.assistant.base-url:http://127.0.0.1:17575/v1}") String url,
-            @Value("${app.assistant.model:qwen3}") String model,
-            @Value("${app.assistant.api-key:}") String key) {
+    public AssistantChatService(StudentRepository students, TeacherRepository teachers,
+                                AssistantMemory memory, AssistantGenerator generator) {
         this.memory = memory;
         this.students = students;
         this.teachers = teachers;
-        this.model = model;
-        var http = new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        http.setConnectTimeout(1000);
-        http.setReadTimeout(2500);
-        var builder = RestClient.builder().baseUrl(url).requestFactory(http);
-        if (!key.isBlank())
-            builder.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + key);
-        this.client = builder.build();
+        this.generator = generator;
     }
 
     public Map<String, String> adminChat(String message) throws Exception {
@@ -75,17 +58,29 @@ public class AssistantChatService {
             throw new IllegalArgumentException("Tin nhắn phải có từ 1 đến 4000 ký tự");
         String key = memory.key(teacher);
         var history = memory.read(key);
-        var result = support(AssistantGuide.normalize(message), teacher, lookup, history);
-        String reply = result.text();
-        if (emit != null) {
-            for (String sentence : reply.split("(?<=\\. )"))
-                emit.accept(sentence);
+        String question = AssistantGuide.normalize(message);
+        var topics = AssistantGuide.matches(question, teacher);
+        var result = support(question, teacher, lookup, history, topics);
+        String reply = null;
+        if (result.generative()) {
+            var sources = new LinkedHashSet<String>();
+            sources.add(result.text());
+            for (var match : topics) {
+                if (sources.size() >= 3) break;
+                sources.add(match.topic().answer());
+            }
+            reply = generator.answer(message, teacher, AssistantDialogue.context(history, teacher),
+                    String.join("\n", sources), emit);
+        }
+        if (reply == null) {
+            reply = result.text();
+            if (emit != null) emit.accept(reply);
         }
         memory.remember(key, result.topic(), history);
         return Map.of("reply", reply);
     }
 
-    private AssistantDialogue.Reply support(String q, boolean teacher, Function<String, Optional<Student>> lookup, List<String> history) {
+    private AssistantDialogue.Reply support(String q, boolean teacher, Function<String, Optional<Student>> lookup, List<String> history, List<AssistantGuide.Match> topics) {
         var direct = AssistantDialogue.respond(q, teacher, history);
         if (direct != null)
             return direct;
@@ -98,7 +93,6 @@ public class AssistantChatService {
                     + (s.getCourseYear() == null ? "" : ", khóa " + s.getCourseYear()) + ".")
                     .orElse("Không tìm thấy sinh viên trong phạm vi được phép. Hãy kiểm tra lại MSSV."));
         }
-        var topics = AssistantGuide.matches(q, teacher);
         if (topics.isEmpty())
             return AssistantDialogue.unknown(AssistantGuide.contains(q, "aface|ung dung|he thong diem danh"));
         var best = topics.getFirst();
@@ -110,46 +104,6 @@ public class AssistantChatService {
         String previous = AssistantDialogue.lastSubject(history, teacher);
         var continued = choices.stream().filter(c -> c.topic().title().equals(previous)).findFirst();
         if (continued.isPresent()) return AssistantDialogue.guide(continued.get().topic());
-        return AssistantDialogue.guide(chooseTopic(choices, q));
-    }
-
-    // Send only phrases from the curated catalog. Never send raw messages or
-    // database results.
-    private AssistantGuide.Topic chooseTopic(List<AssistantGuide.Match> choices, String q) {
-        var fallback = choices.getFirst().topic();
-        var options = new StringBuilder("Mục đích:");
-        for (String intent : List.of("loi", "khong the", "khong mo duoc", "xem", "tao", "sua", "nhap", "xuat", "tai",
-                "xoa", "mo", "dong", "kiem tra")) {
-            if (AssistantGuide.contains(q, intent))
-                options.append(" ").append(intent);
-        }
-        options.append("\n");
-        for (int i = 0; i < choices.size(); i++) {
-            var match = choices.get(i);
-            options.append(i + 1).append(". ").append(match.topic().title()).append(" (")
-                    .append(match.phrase()).append(")\n");
-        }
-        Map<String, Object> body = new HashMap<>();
-        body.put("model", model);
-        body.put("messages", List.of(
-                Map.of("role", "system", "content",
-                        "Chọn một mục trợ giúp AFace cụ thể nhất phù hợp các từ khóa. Chỉ trả về số thứ tự."),
-                Map.of("role", "user", "content", options.toString())));
-        body.put("stream", false);
-        body.put("max_tokens", 4);
-        body.put("temperature", 0);
-        if (!thinkingEnabled && model.toLowerCase(Locale.ROOT).contains("qwen3"))
-            body.put("reasoning_effort", "none");
-        try {
-            JsonNode response = client.post().uri("/chat/completions").body(body).retrieve().body(JsonNode.class);
-            if (response != null) {
-                String choice = response.path("choices").path(0).path("message").path("content").asText("").trim();
-                if (choice.matches("[1-4]") && Integer.parseInt(choice) <= choices.size())
-                    return choices.get(Integer.parseInt(choice) - 1).topic();
-            }
-        } catch (org.springframework.web.client.RestClientException ignored) {
-            // The local help catalog remains available when Ollama is offline.
-        }
-        return fallback;
+        return AssistantDialogue.guide(best.topic());
     }
 }

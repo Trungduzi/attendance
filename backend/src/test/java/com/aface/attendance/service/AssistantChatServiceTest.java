@@ -5,33 +5,22 @@ import com.aface.attendance.entity.Teacher;
 import com.aface.attendance.entity.User;
 import com.aface.attendance.repository.StudentRepository;
 import com.aface.attendance.repository.TeacherRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 class AssistantChatServiceTest {
     final StudentRepository students = mock(StudentRepository.class);
     final TeacherRepository teachers = mock(TeacherRepository.class);
-    final ObjectMapper mapper = new ObjectMapper();
+    final AssistantGenerator generator = mock(AssistantGenerator.class);
     final UUID userId = UUID.randomUUID(), teacherId = UUID.randomUUID();
-    final AssistantChatService service = new AssistantChatService(students, teachers, new AssistantMemory(null, System::nanoTime), "http://qwen/v1", "qwen3", "");
-    final RestClient.Builder builder = RestClient.builder().baseUrl("http://qwen/v1");
-    final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-
+    final AssistantChatService service = new AssistantChatService(students, teachers, new AssistantMemory(null, System::nanoTime), generator);
     AssistantChatServiceTest() {
-        ReflectionTestUtils.setField(service, "client", builder.build());
         auth("TEACHER");
         when(teachers.findByUserId(userId))
                 .thenReturn(Optional.of(Teacher.builder().id(teacherId).userId(userId).build()));
@@ -45,11 +34,6 @@ class AssistantChatServiceTest {
     @AfterEach
     void clear() {
         SecurityContextHolder.clearContext();
-        server.verify();
-    }
-
-    String response(Object message) throws Exception {
-        return mapper.writeValueAsString(Map.of("choices", List.of(Map.of("message", message))));
     }
 
     @Test
@@ -78,7 +62,7 @@ class AssistantChatServiceTest {
     }
 
     @Test
-    void answersExamplesWithoutCallingOllamaOrReadingRecords() throws Exception {
+    void answersExamplesWhenModelUnavailable() throws Exception {
         assertTrue(service.adminChat("alo").get("reply").startsWith("Chào bạn"));
         assertTrue(service.teacherChat("Xin chào!").get("reply").startsWith("Chào thầy cô"));
         assertTrue(service.adminChat("bạn tên gì").get("reply").contains("trợ lý AFace"));
@@ -136,38 +120,28 @@ class AssistantChatServiceTest {
     }
 
     @Test
-    void modelOnlyReceivesApprovedLabelsAndCannotReturnCodeOrInvokeTools() throws Exception {
-        server.expect(requestTo("http://qwen/v1/chat/completions"))
-                .andExpect(jsonPath("$.tools").doesNotExist())
-                .andExpect(jsonPath("$.reasoning_effort").value("none"))
-                .andExpect(request -> {
-                    var data = ((org.springframework.mock.http.client.MockClientHttpRequest) request).getBodyAsString();
-                    assertFalse(data.contains("12345678"));
-                    assertFalse(data.contains("confidential"));
-                })
-                .andRespond(withSuccess(response(Map.of("content", "print('test')", "tool_calls", List.of(
-                        Map.of("function", Map.of("name", "find_student", "arguments", "{}"))))),
-                        MediaType.APPLICATION_JSON));
-        String reply = service.adminChat("camera GPS confidential 12345678").get("reply");
-        assertTrue(reply.contains("camera"));
-        assertFalse(reply.contains("print"));
-        verifyNoInteractions(students);
+    void modelWritesActualResponseWithBothSources() throws Exception {
+        when(generator.answer(eq("camera GPS"), eq(false), anyList(),
+                argThat(text -> text.contains("camera") && text.contains("vị trí")), isNull()))
+                .thenReturn("Bạn thử cấp lại cả hai quyền nhé.");
+        assertEquals("Bạn thử cấp lại cả hai quyền nhé.", service.adminChat("camera GPS").get("reply"));
     }
 
     @Test
-    void handlesModelSelectionAndOfflineFallback() throws Exception {
-        server.expect(requestTo("http://qwen/v1/chat/completions"))
-                .andRespond(withSuccess(response(Map.of("content", "2")), MediaType.APPLICATION_JSON));
-        server.expect(requestTo("http://qwen/v1/chat/completions")).andRespond(withServerError());
-        assertTrue(service.adminChat("camera GPS").get("reply").contains("vị trí"));
-        assertTrue(service.adminChat("camera GPS").get("reply").contains("camera"));
+    void protectedDataAndOffTopicRequestsBypassGeneration() throws Exception {
+        service.adminChat("Tìm SV001");
+        service.teacherChat("Tìm SV001");
+        service.teacherChat("Viết code Java");
+        service.adminChat("mật khẩu admin");
+        service.adminChat("Elon Musk là ai?");
+        verifyNoInteractions(generator);
     }
 
     @Test
-    void streamedAndClassicAnswersAgree() throws Exception {
-        var chunks = new ArrayList<String>();
-        service.teacherChat("Cách mở điểm danh", chunks::add);
-        assertTrue(chunks.size() > 1);
-        assertEquals(service.teacherChat("Cách mở điểm danh").get("reply"), String.join("", chunks));
+    void qwenHandlesGreetingsAndDirectMatches() throws Exception {
+        when(generator.answer(anyString(),anyBoolean(),anyList(),anyString(),isNull()))
+                .thenReturn("Chào bạn, mình đây!", "Bạn đang muốn mở điểm danh cho buổi nào?");
+        assertEquals("Chào bạn, mình đây!", service.adminChat("alo").get("reply"));
+        assertEquals("Bạn đang muốn mở điểm danh cho buổi nào?", service.teacherChat("Cách mở điểm danh").get("reply"));
     }
 }
