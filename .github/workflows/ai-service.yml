@@ -1,0 +1,109 @@
+name: AI Service CI
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "ai-service/**"
+      - ".github/workflows/ai-service.yml"
+  pull_request:
+    branches: [dev]
+    paths:
+      - "ai-service/**"
+      - ".github/workflows/ai-service.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ai-service
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: ai-service/requirements.txt
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Run AI unit tests
+        run: python -m unittest discover -s tests -v
+
+  build:
+    needs: test
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - name: Build ai-service image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./ai-service
+          tags: aface-ai:ci
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          # Load locally so the smoke test checks the exact image we publish.
+          load: true
+          push: false
+          cache-from: type=gha,scope=aface-ai
+          cache-to: type=gha,mode=max,scope=aface-ai
+      - name: Check runtime imports and bundled ONNX models offline
+        run: |
+          docker run --rm -i --network none aface-ai:ci python - <<'PY'
+          from unittest.mock import patch
+          with patch("insightface.app.FaceAnalysis", side_effect=RuntimeError("offline image check")):
+              from app import main
+          if main.LIVENESS_MODEL is None or main.TEMPORAL_MODEL is None:
+              raise SystemExit("Missing or invalid liveness model")
+          PY
+
+      - name: Sign in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish tested image to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        env:
+          IMAGE: aface-ai
+        run: |
+          set -euo pipefail
+          ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE}:sha-${GITHUB_SHA}"
+          docker tag "${IMAGE}:ci" "$ref"
+          docker push "$ref"
+          printf 'Published `%s`\n' "$ref" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.AFACE_CD == 'true'
+    permissions: {}
+    uses: ./.github/workflows/deploy.yml
+    with:
+      service: ai-service
+    secrets:
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}

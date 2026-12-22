@@ -17,6 +17,16 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     Optional<Student> findByUserId(UUID userId);
 
     @Query(value = """
+            SELECT s.* FROM students s
+            WHERE s.mssv = :mssv AND EXISTS (
+                SELECT 1 FROM enrollments e JOIN course_classes c ON c.id = e.course_class_id
+                WHERE e.student_id = s.id AND e.status = 'ACTIVE'
+                  AND c.teacher_id = :teacherId AND NOT c.import_rolled_back
+            )
+            """, nativeQuery = true)
+    Optional<Student> findByMssvForTeacher(@Param("mssv") String mssv, @Param("teacherId") UUID teacherId);
+
+    @Query(value = """
             SELECT cast(s.id as text) AS id, s.mssv, s.name,
                    coalesce(s.class_name, '') AS "className", coalesce(s.course_year, '') AS "courseYear",
                    coalesce(s.email, '') AS email,

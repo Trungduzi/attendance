@@ -68,7 +68,6 @@ public class AttendanceService {
         if (studentId == null || !(session.isRosterFrozen() ? recordRepo.existsBySessionIdAndStudentId(sessionId, studentId) : enrollmentRepo.existsByStudentIdAndCourseClassId(studentId, session.getCourseClassId())))
             throw new IllegalArgumentException("Bạn không thuộc lớp học phần này.");
         var previous = recordRepo.findBySessionIdAndStudentId(sessionId, studentId).orElse(null);
-        if(reviews.pending(sessionId,studentId)) throw new IllegalArgumentException("Yêu cầu đang chờ giảng viên kiểm tra. Vui lòng chờ kết quả.");
         if (previous != null && !"RETRY".equals(previous.getStatus())) {
             if (Boolean.TRUE.equals(previous.getManualOverride()))
                 throw new IllegalArgumentException("Giảng viên đã điều chỉnh kết quả điểm danh. Vui lòng liên hệ giảng viên.");
@@ -168,7 +167,6 @@ public class AttendanceService {
             throw new IllegalArgumentException("Giảng viên đã điều chỉnh kết quả điểm danh. Vui lòng liên hệ giảng viên.");
         if (previous != null && !"ABSENT".equals(previous.getStatus()) && !retry)
             throw new IllegalArgumentException("Bạn đã điểm danh rồi");
-        if(reviews.pending(sessionId,studentId)) throw new IllegalArgumentException("Yêu cầu đang chờ giảng viên kiểm tra.");
         // 3. GPS - docx:5.4 bước 3 - geofencing room.radius_m
         Double distanceM = null;
         // Resolve room via schedule -> roomId
@@ -208,8 +206,9 @@ public class AttendanceService {
             policy.requireAttendance(schedule,session);
             attendanceImage=(byte[])verified.get("image");
             faceConfidence=((Number)verified.get("confidence")).doubleValue();
-            if(Boolean.TRUE.equals(verified.get("reviewRequired"))) return reviews.submit(sessionId,studentId,attendanceImage,faceConfidence);
+            if(Boolean.TRUE.equals(verified.get("reviewRequired"))) throw new IllegalArgumentException("Chưa xác thực được người thật. Vui lòng quét lại ở nơi đủ sáng và nhìn thẳng vào camera.");
             if(!Boolean.TRUE.equals(verified.get("passed"))) throw new IllegalArgumentException("Chưa xác thực được video");
+            reviews.clearPending(sessionId, studentId);
             livenessPassed=true;
         } else if (imageBase64 != null && !imageBase64.isBlank()) {
             attendanceImage = faceService.normalizeAttendanceImage(imageBase64);

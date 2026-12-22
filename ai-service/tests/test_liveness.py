@@ -8,7 +8,9 @@ import cv2
 import numpy as np
 from fastapi import HTTPException, UploadFile
 
-from app import main
+# Unit tests provide their own face handlers and never download buffalo_l.
+with patch("insightface.app.FaceAnalysis", side_effect=RuntimeError("offline unit test")):
+    from app import main
 
 REFERENCE = json.dumps([1.] + [0.] * 511)
 

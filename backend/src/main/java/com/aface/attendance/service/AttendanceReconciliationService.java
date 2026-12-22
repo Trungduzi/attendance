@@ -18,6 +18,7 @@ public class AttendanceReconciliationService {
     private final StudentRepository students;
     private final EnrollmentRepository enrollments;
     private final TeacherAccessService access;
+    private final AttendanceSessionAuditService audit;
     public record Entry(String mssv, String status) {}
     public record Input(String reason, List<Entry> entries) {}
 
@@ -43,8 +44,10 @@ public class AttendanceReconciliationService {
             verified.add(AttendanceRecord.builder().id(UUID.randomUUID()).sessionId(sessionId).studentId(student.getId()).status(entry.status())
                 .manualOverride(true).manualReason(reason).manualUpdatedAt(now).manualUpdatedBy(actor).build());
         }
-        sessions.saveAndFlush(AttendanceSession.builder().id(sessionId).scheduleId(scheduleId).courseClassId(classId)
-            .status("CLOSED").rosterFrozen(true).startedAt(now).closedAt(now).createdBy(actor).build());
+        var session = AttendanceSession.builder().id(sessionId).scheduleId(scheduleId).courseClassId(classId)
+            .status("CLOSED").rosterFrozen(true).startedAt(now).closedAt(now).createdBy(actor).build();
+        sessions.saveAndFlush(session);
+        audit.record(session, "RECONCILED", access.currentUser(), now);
         records.saveAllAndFlush(verified);
         adjustments.saveAll(verified.stream().map(r -> AttendanceAdjustment.builder().id(UUID.randomUUID()).recordId(r.getId()).actorId(actor)
             .previousStatus("UNRECORDED").newStatus(r.getStatus()).reason("Biên bản bổ sung: " + reason).createdAt(now).build()).toList());
