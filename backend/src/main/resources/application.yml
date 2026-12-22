@@ -22,11 +22,18 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  data:
+    redis:
+      repositories:
+        enabled: false
+      connect-timeout: 500ms
+      timeout: 500ms
   cache:
     type: simple
 
 app:
   assistant:
+    redis-enabled: ${APP_ASSISTANT_REDIS_ENABLED:false}
     thinking-enabled: ${APP_ASSISTANT_THINKING_ENABLED:false}
     base-url: ${APP_ASSISTANT_BASE_URL:http://127.0.0.1:17575/v1}
     model: ${APP_ASSISTANT_MODEL:qwen3}

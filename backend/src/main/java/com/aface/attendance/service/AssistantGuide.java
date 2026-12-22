@@ -25,6 +25,7 @@ final class AssistantGuide {
         return Arrays.stream(phrases.split("\\|")).anyMatch(p -> padded.contains(" " + p + " "));
     }
 
+    static final String ABOUT = "AFace giúp nhà trường quản lý điểm danh. Giảng viên mở buổi học và hiển thị mã QR. Sinh viên chọn đúng buổi, quét mã và xác thực khuôn mặt. Giảng viên có thể xem kết quả, xử lý trường hợp cần kiểm tra và xuất báo cáo.";
     static final String SCOPE = "Mình chỉ hỗ trợ sử dụng AFace. Bạn có thể hỏi cách mở điểm danh, xử lý lỗi quét mặt hoặc xem báo cáo lớp.";
     static final String PRIVATE = "Mình không cung cấp thông tin đăng nhập, dữ liệu riêng tư hay cấu hình nội bộ. Nếu cần cấp lại quyền truy cập AFace, hãy liên hệ bộ phận quản lý tài khoản của trường.";
     static final String CONTACT = "Mình chưa có số điện thoại hoặc email hỗ trợ AFace đã được xác nhận. Bạn có thể liên hệ bộ phận phụ trách đào tạo của trường. Nếu mô tả bước đang vướng, mình sẽ hướng dẫn ngay tại đây.";
@@ -78,7 +79,7 @@ final class AssistantGuide {
         if (q.matches(
                 ".*\\b(aface la gi|gioi thieu aface|gioi thieu ve aface|aface lam duoc gi|chuc nang cua aface|aface hoat dong nhu the nao)\\b.*")
                 || q.equals("aface"))
-            return "AFace giúp nhà trường quản lý điểm danh. Giảng viên mở buổi học và hiển thị mã QR. Sinh viên chọn đúng buổi, quét mã và xác thực khuôn mặt. Giảng viên có thể xem kết quả, xử lý trường hợp cần kiểm tra và xuất báo cáo.";
+            return ABOUT;
         if (q.matches(
                 "(loi|bi loi|khong duoc|khong duoc roi|lam sao|giup toi|giup minh|ho tro|huong dan|aface bi loi|van loi|sao khong duoc|khong hieu|help me)"))
             return CLARIFY;
@@ -182,6 +183,11 @@ final class AssistantGuide {
             new Topic("Lớp giảng dạy",
                     "lop hoc phan|danh sach lop|danh sach sinh vien|lop phu trach|them sinh vien|rut dang ky|hoc lai",
                     "Mở Lớp học phần và chọn lớp phụ trách để xem danh sách và lịch các buổi. Quyền thay đổi danh sách phụ thuộc cấu hình của quản trị viên. Nếu thiếu sinh viên, đối chiếu đăng ký học trước khi điểm danh."));
+
+    static Optional<Topic> byTitle(String title, boolean teacher) {
+        return java.util.stream.Stream.concat((teacher ? TEACHER : ADMIN).stream(), COMMON.stream())
+                .filter(topic -> topic.title().equals(title)).findFirst();
+    }
 
     static List<Match> matches(String q, boolean teacher) {
         List<Match> matches = new ArrayList<>();

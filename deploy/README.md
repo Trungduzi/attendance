@@ -74,3 +74,40 @@ Nếu GHCR từ chối tải, kiểm tra quyền và hạn token trên VPS. Khi 
 ## Kiểm thử cục bộ
 
 Chạy `bash deploy/test.sh` trong Linux hoặc WSL để giả lập Docker, không cần truy cập VPS. Dùng actionlint để kiểm tra ba file workflow.
+
+## Bộ nhớ hội thoại AFace
+
+Backend mặc định giữ 10 chủ đề gần nhất trong RAM, tối đa 5.000 phiên. Mỗi lần đăng nhập tạo phiên chat mới. Các tab chung phiên đăng nhập dùng chung bộ nhớ. Sau 30 phút không trò chuyện, phiên hết hạn. Trợ lý chỉ ghi nhãn chủ đề, không ghi câu hỏi gốc, MSSV hoặc hồ sơ. Gõ “Tóm tắt cuộc trò chuyện” để kiểm tra.
+
+Docker Compose ở gốc repo đã bật Redis. Nếu VPS dùng Compose riêng, thêm dịch vụ sau dưới `services` trên cùng mạng nội bộ với backend. Nếu đã có Redis thì dùng dịch vụ hiện có. Không cần công khai cổng 6379.
+
+```yaml
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+```
+
+Thêm vào `backend.environment` nếu đang dùng dạng ánh xạ.
+
+```yaml
+      APP_ASSISTANT_REDIS_ENABLED: "true"
+      SPRING_DATA_REDIS_HOST: redis
+```
+
+Sau khi triển khai image có bộ nhớ, kiểm tra cấu hình rồi khởi chạy Redis và áp dụng biến môi trường cho backend. Lệnh cuối có thể làm gián đoạn backend trong lúc thay container.
+
+```bash
+cd /opt/aface
+docker compose config --quiet
+docker compose up -d --wait redis
+docker compose exec redis redis-cli ping
+docker compose up -d --no-deps --wait backend
+```
+
+Redis trả về `PONG` khi sẵn sàng. Nếu mất kết nối, phiên bị ảnh hưởng dùng bộ nhớ trong tiến trình cho tới khi hết hạn. Chế độ này không đồng bộ giữa các bản sao backend và có thể mất ngữ cảnh khi khởi động lại. Việc cập nhật image qua CD không tự thay nội dung file Compose trên VPS.

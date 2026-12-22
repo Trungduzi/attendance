@@ -23,14 +23,16 @@ public class AssistantChatService {
     private final TeacherRepository teachers;
     private final RestClient client;
     private final String model;
+    private final AssistantMemory memory;
 
     @Value("${app.assistant.thinking-enabled:false}")
     private boolean thinkingEnabled;
 
-    public AssistantChatService(StudentRepository students, TeacherRepository teachers,
+    public AssistantChatService(StudentRepository students, TeacherRepository teachers, AssistantMemory memory,
             @Value("${app.assistant.base-url:http://127.0.0.1:17575/v1}") String url,
             @Value("${app.assistant.model:qwen3}") String model,
             @Value("${app.assistant.api-key:}") String key) {
+        this.memory = memory;
         this.students = students;
         this.teachers = teachers;
         this.model = model;
@@ -71,39 +73,44 @@ public class AssistantChatService {
             Consumer<String> emit) {
         if (message == null || message.isBlank() || message.length() > 4000)
             throw new IllegalArgumentException("Tin nhắn phải có từ 1 đến 4000 ký tự");
-        String reply = support(AssistantGuide.normalize(message), teacher, lookup);
+        String key = memory.key(teacher);
+        var history = memory.read(key);
+        var result = support(AssistantGuide.normalize(message), teacher, lookup, history);
+        String reply = result.text();
         if (emit != null) {
             for (String sentence : reply.split("(?<=\\. )"))
                 emit.accept(sentence);
         }
+        memory.remember(key, result.topic(), history);
         return Map.of("reply", reply);
     }
 
-    private String support(String q, boolean teacher, Function<String, Optional<Student>> lookup) {
-        String direct = AssistantGuide.immediate(q, teacher);
+    private AssistantDialogue.Reply support(String q, boolean teacher, Function<String, Optional<Student>> lookup, List<String> history) {
+        var direct = AssistantDialogue.respond(q, teacher, history);
         if (direct != null)
             return direct;
         var request = AssistantGuide.LOOKUP.matcher(q);
         if (request.matches() && request.group(1).matches(".*[0-9].*")
                 && (!q.equals(request.group(1)) || q.matches("[a-z]{0,5}[0-9]{3,}[a-z0-9]*"))) {
             String code = request.group(1).toUpperCase(Locale.ROOT);
-            return lookup.apply(code).map(s -> "MSSV " + s.getMssv() + " — " + s.getName()
+            return AssistantDialogue.lookup(lookup.apply(code).map(s -> "MSSV " + s.getMssv() + " — " + s.getName()
                     + (s.getClassName() == null ? "" : ", lớp " + s.getClassName())
                     + (s.getCourseYear() == null ? "" : ", khóa " + s.getCourseYear()) + ".")
-                    .orElse("Không tìm thấy sinh viên trong phạm vi được phép. Hãy kiểm tra lại MSSV.");
+                    .orElse("Không tìm thấy sinh viên trong phạm vi được phép. Hãy kiểm tra lại MSSV."));
         }
         var topics = AssistantGuide.matches(q, teacher);
         if (topics.isEmpty())
-            return AssistantGuide.contains(q, "aface|ung dung|he thong diem danh")
-                    ? AssistantGuide.CLARIFY
-                    : AssistantGuide.SCOPE;
+            return AssistantDialogue.unknown(AssistantGuide.contains(q, "aface|ung dung|he thong diem danh"));
         var best = topics.getFirst();
         // Keep specific phrases ahead of their generic subtopics.
         var choices = topics.stream().filter(m -> m == best || !best.phrase().contains(m.phrase()))
                 .limit(4).toList();
         if (choices.size() == 1 || best.phrase().split(" ").length > choices.get(1).phrase().split(" ").length)
-            return best.topic().answer();
-        return chooseTopic(choices, q).answer();
+            return AssistantDialogue.guide(best.topic());
+        String previous = AssistantDialogue.lastSubject(history, teacher);
+        var continued = choices.stream().filter(c -> c.topic().title().equals(previous)).findFirst();
+        if (continued.isPresent()) return AssistantDialogue.guide(continued.get().topic());
+        return AssistantDialogue.guide(chooseTopic(choices, q));
     }
 
     // Send only phrases from the curated catalog. Never send raw messages or

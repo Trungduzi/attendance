@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
+import com.aface.attendance.service.AssistantMemory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -27,7 +28,7 @@ public class AuthController {
     private final UserRepository userRepository;
 
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest req) {
+    public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest req, jakarta.servlet.http.HttpServletRequest request) {
         LoginResponse login = authService.login(req);
         // accessToken 5 phút - HttpOnly cookie, browser tự gán, React không cần biết token
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", login.getAccessToken())
@@ -57,6 +58,8 @@ public class AuthController {
                 .header(HttpHeaders.SET_COOKIE, accessCookie.toString())
                 .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
                 .header(HttpHeaders.SET_COOKIE, refreshCookieRoot.toString())
+                .header(HttpHeaders.SET_COOKIE, AssistantMemory.sessionCookie(false,
+                        request.isSecure() || "https".equals(request.getHeader("X-Forwarded-Proto"))))
                 .body(ApiResponse.success(login, "Đăng nhập thành công"));
     }
 
@@ -104,6 +107,7 @@ public class AuthController {
                 .header(HttpHeaders.SET_COOKIE, clearAccess.toString())
                 .header(HttpHeaders.SET_COOKIE, clearRefresh.toString())
                 .header(HttpHeaders.SET_COOKIE, clearRefreshRoot.toString())
+                .header(HttpHeaders.SET_COOKIE, AssistantMemory.sessionCookie(true, false))
                 .body(ApiResponse.success(null, "Đăng xuất thành công"));
     }
 
