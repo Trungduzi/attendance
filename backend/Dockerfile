@@ -5,6 +5,9 @@ COPY gradle/wrapper/ gradle/wrapper/
 COPY build.gradle.kts settings.gradle.kts gradle.properties ./
 RUN ./gradlew --no-daemon --no-configuration-cache dependencies --configuration runtimeClasspath
 COPY src/main/ src/main/
+CMD ["./gradlew", "--no-daemon", "--no-configuration-cache", "bootRun"]
+
+FROM development AS build
 RUN ./gradlew --no-daemon --no-configuration-cache bootJar
 
 FROM eclipse-temurin:21-jre
