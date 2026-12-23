@@ -55,8 +55,8 @@ public class SecurityConfig {
         CorsConfiguration cfg = new CorsConfiguration();
         // FE chạy http://localhost:3000, BE http://localhost:8080 - cần
         // allowCredentials + SameSite Lax + Secure false cho dev
-        cfg.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*", "https://intern.id.vn:*",
-                "https://www.intern.id.vn:*"));
+        cfg.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*", "https://intern.id.vn",
+                "https://www.intern.id.vn"));
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         cfg.setAllowedHeaders(List.of("*"));
         cfg.setAllowCredentials(true); // withCredentials
