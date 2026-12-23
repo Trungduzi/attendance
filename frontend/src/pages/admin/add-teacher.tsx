@@ -1,3 +1,4 @@
+import { RosterHeader } from "../roster-header";
 import { useState } from "react";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -8,10 +9,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
+  DialogFooter
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
@@ -57,11 +55,10 @@ function TeacherDialog({ close }: { close: () => void }) {
         if (!next && !save.isPending) close();
       }}
     >
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Thêm giảng viên</DialogTitle>
-          <DialogDescription>Giảng viên đăng nhập bằng mã giảng viên và mật khẩu ban đầu bạn đặt.</DialogDescription>
-        </DialogHeader>
+      <DialogContent className="grid-cols-1 p-4 sm:max-w-xl sm:p-6">
+        <RosterHeader kind="teacher" title="Thêm giảng viên">
+          Giảng viên đăng nhập bằng mã giảng viên và mật khẩu ban đầu bạn đặt.
+        </RosterHeader>
         <form
           className="space-y-4"
           onSubmit={(event) => {
@@ -69,10 +66,11 @@ function TeacherDialog({ close }: { close: () => void }) {
             save.mutate(new FormData(event.currentTarget));
           }}
         >
-          <fieldset disabled={save.isPending} className="grid min-w-0 gap-3 sm:grid-cols-2">
+          <fieldset disabled={save.isPending} className="grid min-w-0 gap-4 sm:grid-cols-2">
             <Field label="Mã giảng viên" id="teacher-code">
               <Input
                 id="teacher-code"
+                placeholder="VD: GV001"
                 name="code"
                 required
                 maxLength={30}
@@ -82,10 +80,10 @@ function TeacherDialog({ close }: { close: () => void }) {
               />
             </Field>
             <Field label="Họ và tên" id="teacher-name">
-              <Input id="teacher-name" name="name" required maxLength={255} pattern=".*\S.*" />
+              <Input id="teacher-name" placeholder="Nguyễn Minh Anh" name="name" required maxLength={255} pattern=".*\S.*" />
             </Field>
             <Field label="Email (tùy chọn)" id="teacher-email">
-              <Input id="teacher-email" name="email" type="email" maxLength={255} />
+              <Input id="teacher-email" placeholder="ten@truong.edu.vn" name="email" type="email" maxLength={255} />
             </Field>
             <Field label="Mật khẩu ban đầu" id="teacher-password">
               <Input

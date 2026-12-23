@@ -17,6 +17,7 @@ final class AssistantDialogue {
     private static final String OVERVIEW = "giới thiệu AFace";
     private static final String FEATURES = "các chức năng của AFace";
     private static final String LOOKUP = "tra cứu sinh viên theo MSSV";
+    static final String FOUND = "đã hiển thị kết quả tra cứu sinh viên";
     private static final String EDIT = "chỉnh sửa hồ sơ sinh viên";
     private static final String CONTACT = "kênh hỗ trợ AFace";
     private static final String DASHBOARD = "màn hình Tổng quan";
@@ -26,11 +27,11 @@ final class AssistantDialogue {
     private static final String OTHER = "nội dung ngoài phạm vi hỗ trợ";
     private static final String PERSONAL = "nội dung riêng tư";
     private static final String UNKNOWN = "yêu cầu chưa rõ";
-    private static final List<String> LABELS = List.of(OVERVIEW, FEATURES, LOOKUP, EDIT, CONTACT,
+    private static final List<String> LABELS = List.of(OVERVIEW, FEATURES, LOOKUP, FOUND, EDIT, CONTACT,
             DASHBOARD, CONFIRM, RECALL, SOCIAL, OTHER, PERSONAL, UNKNOWN);
 
-    static Reply lookup(String result) {
-        return new Reply(LOOKUP, result, false);
+    static Reply lookup(String result, boolean found) {
+        return new Reply(found ? FOUND : LOOKUP, result, false);
     }
 
     static Reply unknown(boolean aface) {
@@ -46,6 +47,12 @@ final class AssistantDialogue {
         return history.stream().filter(label -> allowed(label, teacher))
                 .filter(label -> !PERSONAL.equals(label) && !OTHER.equals(label))
                 .limit(10).toList().reversed();
+    }
+
+    static List<String> contextFor(Reply reply, List<String> history, boolean teacher) {
+        // A follow-up about a record must not resume an earlier import task.
+        if (FOUND.equals(reply.topic()) || LOOKUP.equals(reply.topic())) return List.of(reply.topic());
+        return context(history, teacher);
     }
 
     private static String features(boolean teacher) {
@@ -65,6 +72,12 @@ final class AssistantDialogue {
                 .filter(t -> !List.of(SOCIAL, CONFIRM, RECALL).contains(t)).findFirst().orElse("");
     }
 
+    static Reply lookupDetails(String topic, boolean teacher) {
+        return new Reply(topic, teacher
+                    ? "Trong chat mình chỉ hiển thị thông tin cơ bản. Thầy cô mở Lớp học phần → chọn lớp phụ trách → tìm sinh viên vừa tra trong danh sách để xem thêm theo quyền được cấp."
+                    : "Trong chat mình chỉ hiển thị mã, tên, lớp và khóa nếu có. Bạn mở Sinh viên → nhập MSSV vừa tra → chọn hồ sơ để xem thêm theo quyền được cấp. Bạn muốn xem mục nào?");
+    }
+
     static Reply respond(String q, boolean teacher, List<String> history) {
         String direct = AssistantGuide.immediate(q, teacher);
         if (AssistantGuide.SCOPE.equals(direct)) return unknown(false);
@@ -73,7 +86,7 @@ final class AssistantDialogue {
         if (AssistantGuide.TEACHER_IMPORT.equals(direct)) return new Reply(SOCIAL, direct);
 
         String previous = lastSubject(history, teacher);
-        boolean student = List.of(LOOKUP, EDIT, "Sinh viên", "Nhập sinh viên", "Tra cứu MSSV").contains(previous);
+        boolean student = List.of(LOOKUP, FOUND, EDIT, "Sinh viên", "Nhập sinh viên", "Tra cứu MSSV").contains(previous);
         if (q.matches("(minh |chung ta |toi va ban )?(da |vua )?(noi chuyen ve nhung gi|hoi nhung gi|hoi gi truoc do|trao doi nhung gi)|tom tat (cuoc tro chuyen|doan chat|noi dung vua roi)")) {
             var subjects = history.reversed().stream().filter(t -> allowed(t, teacher))
                     .filter(t -> !List.of(SOCIAL, CONFIRM, RECALL, PERSONAL, OTHER, UNKNOWN).contains(t))
@@ -113,10 +126,7 @@ final class AssistantDialogue {
             return new Reply(EDIT,edit(teacher));
         if (q.matches("(vay |the |roi |cho (minh|toi) )?(nhieu thong tin hon|them thong tin|chi tiet hon|chi tiet|o dau|mo o dau|vao dau|bat dau tu dau|lam the nao vay|lam sao vay|cu the hon|noi ro hon|ky hon|giai thich them|xem them|nhac lai|lam the nao|lam sao|lam nhu nao|kieu gi|tiep theo|roi sao|tiep tuc|huong dan tung buoc)( nua| di| voi| nhe| nhi| duoc khong)?")) {
             if (DASHBOARD.equals(previous)) return new Reply(DASHBOARD, "Nếu muốn thêm sinh viên, chọn Nhập dữ liệu trong thanh bên. Nếu muốn sửa hồ sơ có sẵn, mở Sinh viên và tìm theo MSSV.");
-            if (LOOKUP.equals(previous))
-                return new Reply(LOOKUP, teacher
-                    ? "Trong chat mình chỉ hiển thị thông tin cơ bản. Thầy cô mở Lớp học phần → chọn lớp phụ trách → tìm sinh viên vừa tra trong danh sách để xem thêm theo quyền được cấp."
-                    : "Trong chat mình chỉ hiển thị thông tin cơ bản. Bạn mở Sinh viên, nhập lại MSSV vừa tra rồi chọn hồ sơ để xem các mục được cấp quyền.");
+            if (LOOKUP.equals(previous) || FOUND.equals(previous)) return lookupDetails(previous, teacher);
             if (EDIT.equals(previous)) return new Reply(EDIT,edit(teacher));
             if (OVERVIEW.equals(previous) || FEATURES.equals(previous)) return new Reply(FEATURES,features(teacher));
             if (CONTACT.equals(previous)) return new Reply(CONTACT,AssistantGuide.CONTACT);

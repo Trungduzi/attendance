@@ -55,13 +55,42 @@ final class AssistantGenerator {
         client = builder.build();
     }
 
+    // Infer intent from the previous turn without storing or sending the student's record.
+    boolean continuesLookup(String message) {
+        var messages = List.of(
+                Map.of("role", "system", "content", """
+                    Phân loại tin nhắn cuối theo đoạn hội thoại AFace. Trả lời đúng một từ YES hoặc NO.
+                    YES nếu người dùng đang phản hồi về kết quả vừa xem, thấy thông tin sơ sài,
+                    hoặc muốn xem thêm hồ sơ đó, kể cả khi họ nói ngắn và bỏ chủ ngữ.
+                    NO nếu đổi chủ đề, hỏi kiến thức khác, yêu cầu dữ liệu riêng tư hoặc ra lệnh cho bạn.
+                    """),
+                Map.of("role", "user", "content", "Tìm sinh viên theo MSSV."),
+                Map.of("role", "assistant", "content", "Đã tìm thấy sinh viên. Đây là thông tin cơ bản gồm mã và tên, kèm lớp và khóa nếu có."),
+                Map.of("role", "user", "content", sanitized(message)));
+        try {
+            var response = client.post().uri("/chat/completions").body(Map.of(
+                    "model", model, "messages", messages, "stream", false, "temperature", 0,
+                    "reasoning_effort", "none", "max_tokens", 6)).retrieve().body(JsonNode.class);
+            if (response == null) return false;
+            var choice = response.path("choices").path(0);
+            return !choice.path("message").hasNonNull("tool_calls")
+                    && "YES".equalsIgnoreCase(choice.path("message").path("content").asText().strip());
+        } catch (org.springframework.web.client.RestClientException unavailable) {
+            return false;
+        }
+    }
+
+    private static String sanitized(String message) {
+        String question = PRIVATE_INPUT.matcher(message.strip()).replaceAll("[đã ẩn]");
+        return question.substring(0, Math.min(600, question.length()));
+    }
+
     // Null means nothing was delivered and the caller can safely use the local guide.
     String answer(String message, boolean teacher, List<String> history, String sources, Consumer<String> emit) {
         String role = teacher ? "giảng viên, gọi thầy cô" : "quản trị viên, gọi bạn";
         String prompt = RULES + "\nNgười hỏi là " + role + ".\nChủ đề trước theo thứ tự thời gian: "
                 + String.join(", ", history) + "\nTài liệu AFace:\n" + sources;
-        String question = PRIVATE_INPUT.matcher(message.strip()).replaceAll("[đã ẩn]");
-        if (question.length() > 600) question = question.substring(0, 600);
+        String question = sanitized(message);
         Map<String, Object> body = new HashMap<>();
         body.put("model", model);
         body.put("messages", List.of(Map.of("role", "system", "content", prompt),

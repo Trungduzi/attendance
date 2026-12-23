@@ -60,7 +60,7 @@ public class AssistantChatService {
         var history = memory.read(key);
         String question = AssistantGuide.normalize(message);
         var topics = AssistantGuide.matches(question, teacher);
-        var result = support(question, teacher, lookup, history, topics);
+        var result = support(message, question, teacher, lookup, history, topics);
         String reply = null;
         if (result.generative()) {
             var sources = new LinkedHashSet<String>();
@@ -69,8 +69,18 @@ public class AssistantChatService {
                 if (sources.size() >= 3) break;
                 sources.add(match.topic().answer());
             }
-            reply = generator.answer(message, teacher, AssistantDialogue.context(history, teacher),
-                    String.join("\n", sources), emit);
+            if (AssistantGuide.isStudentImport(result.topic())) {
+                // Validate the whole import instruction before sending even the first sentence.
+                reply = generator.answer(message, teacher, List.of(),
+                        "Chỉ hướng dẫn nhập danh sách từ Excel.\n" + String.join("\n", sources), null);
+                if (reply != null && AssistantGuide.contains(AssistantGuide.normalize(reply),
+                        "gui tim|go tim|nhap tim|tim kem|tim mssv|tim ma sinh vien|tra cuu"))
+                    reply = null;
+                if (reply != null && emit != null) emit.accept(reply);
+            } else {
+                reply = generator.answer(message, teacher, AssistantDialogue.contextFor(result, history, teacher),
+                        String.join("\n", sources), emit);
+            }
         }
         if (reply == null) {
             reply = result.text();
@@ -80,7 +90,7 @@ public class AssistantChatService {
         return Map.of("reply", reply);
     }
 
-    private AssistantDialogue.Reply support(String q, boolean teacher, Function<String, Optional<Student>> lookup, List<String> history, List<AssistantGuide.Match> topics) {
+    private AssistantDialogue.Reply support(String message, String q, boolean teacher, Function<String, Optional<Student>> lookup, List<String> history, List<AssistantGuide.Match> topics) {
         var direct = AssistantDialogue.respond(q, teacher, history);
         if (direct != null)
             return direct;
@@ -88,11 +98,15 @@ public class AssistantChatService {
         if (request.matches() && request.group(1).matches(".*[0-9].*")
                 && (!q.equals(request.group(1)) || q.matches("[a-z]{0,5}[0-9]{3,}[a-z0-9]*"))) {
             String code = request.group(1).toUpperCase(Locale.ROOT);
-            return AssistantDialogue.lookup(lookup.apply(code).map(s -> "MSSV " + s.getMssv() + " — " + s.getName()
+            var student = lookup.apply(code);
+            return AssistantDialogue.lookup(student.map(s -> "MSSV " + s.getMssv() + " — " + s.getName()
                     + (s.getClassName() == null ? "" : ", lớp " + s.getClassName())
                     + (s.getCourseYear() == null ? "" : ", khóa " + s.getCourseYear()) + ".")
-                    .orElse("Không tìm thấy sinh viên trong phạm vi được phép. Hãy kiểm tra lại MSSV."));
+                    .orElse("Không tìm thấy sinh viên trong phạm vi được phép. Hãy kiểm tra lại MSSV."), student.isPresent());
         }
+        if (topics.isEmpty() && AssistantDialogue.FOUND.equals(AssistantDialogue.lastSubject(history, teacher))
+                && generator.continuesLookup(message))
+            return AssistantDialogue.lookupDetails(AssistantDialogue.FOUND, teacher);
         if (topics.isEmpty())
             return AssistantDialogue.unknown(AssistantGuide.contains(q, "aface|ung dung|he thong diem danh"));
         var best = topics.getFirst();

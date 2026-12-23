@@ -188,12 +188,12 @@ export function RosterImport({ courseId, code, teacher = false, saving, setSavin
       <fieldset disabled={saving} className="min-w-0 space-y-4">
         {!review ? (
           <>
-            <Field
-              label="Nhập từ Excel (.xlsx, .xls)"
-              id="excel-roster"
-              hint="Cần cột MSSV. Có thể thêm Họ tên, Lớp hành chính, Khóa và Email. Nếu có cột Lớp HP, chỉ lấy sinh viên của lớp đang mở."
-            >
-              <Input
+            <label className="relative flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center transition-colors hover:border-emerald-500 hover:bg-emerald-50/50 focus-within:ring-2 focus-within:ring-primary">
+              <FileSpreadsheet aria-hidden="true" className="size-7 text-emerald-700" />
+              <span className="font-semibold text-slate-900">{reading ? "Đang đọc tệp…" : "Chọn hoặc kéo tệp Excel vào đây"}</span>
+              <span className="text-xs text-slate-600">.xlsx, .xls · Bắt buộc có cột MSSV</span>
+              <input
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 id="excel-roster"
                 type="file"
                 accept=".xlsx,.xls"
@@ -204,7 +204,10 @@ export function RosterImport({ courseId, code, teacher = false, saving, setSavin
                   event.target.value = "";
                 }}
               />
-            </Field>
+            </label>
+            <p className="text-xs leading-5 text-slate-600">
+              Có thể thêm Họ tên, Lớp hành chính, Khóa và Email. Nếu có cột Lớp HP, chỉ lấy sinh viên của lớp đang mở.
+            </p>
             {reading ? (
               <p role="status">Đang đối chiếu MSSV với hệ thống…</p>
             ) : (
@@ -213,7 +216,7 @@ export function RosterImport({ courseId, code, teacher = false, saving, setSavin
                   id="codes"
                   rows={4}
                   placeholder="Mỗi mã một dòng hoặc cách nhau bằng dấu phẩy"
-                  className="w-full rounded-lg border p-3"
+                  className="min-h-24 w-full resize-y rounded-xl border border-input p-3 outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                   value={codes}
                   onChange={(e) => {
                     setCodes(e.target.value);
@@ -225,7 +228,7 @@ export function RosterImport({ courseId, code, teacher = false, saving, setSavin
           </>
         ) : (
           <>
-            <div className="flex min-w-0 items-center gap-2" role="status">
+            <div className="flex min-w-0 items-center gap-3 rounded-xl bg-slate-100 p-3 font-medium" role="status">
               <FileSpreadsheet className="size-5 shrink-0 text-emerald-700" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate" title={review.filename}>
                 {review.filename}
@@ -269,7 +272,7 @@ export function RosterImport({ courseId, code, teacher = false, saving, setSavin
                         {s.className?.trim() || (s.hasClass ? "Đã có lớp hành chính" : "Chưa xếp lớp hành chính")}
                         {s.courseYear && " · " + s.courseYear}
                       </span>
-                      {s.active && <span className="text-xs font-medium text-emerald-800">Đã đăng ký</span>}
+                      {s.active && <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">Đã đăng ký</span>}
                     </label>
                   </li>
                 ))}

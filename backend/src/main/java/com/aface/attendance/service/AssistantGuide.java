@@ -188,6 +188,10 @@ final class AssistantGuide {
                 .filter(topic -> topic.title().equals(title)).findFirst();
     }
 
+    static boolean isStudentImport(String topic) {
+        return "Nhập sinh viên".equals(topic) || "Mẫu Excel sinh viên".equals(topic);
+    }
+
     static List<Match> matches(String q, boolean teacher) {
         List<Match> matches = new ArrayList<>();
         for (var topics : List.of(teacher ? TEACHER : ADMIN, COMMON)) {
@@ -207,6 +211,9 @@ final class AssistantGuide {
         }
         if (matches.size() > 1)
             matches.removeIf(m -> m.phrase.equals("diem danh"));
+        // A roster import and a single-student lookup share "sinh vien" but use different screens.
+        if (matches.stream().anyMatch(m -> isStudentImport(m.topic.title())))
+            matches.removeIf(m -> m.topic.title().equals("Sinh viên") || m.topic.title().equals("Tra cứu MSSV"));
         matches.sort(Comparator.comparingInt((Match m) -> m.phrase.length()).reversed());
         return matches;
     }
