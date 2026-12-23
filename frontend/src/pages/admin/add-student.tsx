@@ -1,3 +1,4 @@
+import { RosterHeader } from "../roster-header";
 import { useEffect, useState } from "react";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,10 +9,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
+  DialogFooter
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
@@ -47,10 +45,11 @@ function NewStudentFields({ initialCode, createOnly }: { initialCode: string; cr
   const defaultEmail = mssv.trim() ? `${mssv.trim()}@actvn.edu.vn` : "";
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2">
       <Field label="MSSV" id="new-code">
         <Input
           id="new-code"
+          placeholder="VD: SV001"
           name="mssv"
           required
           maxLength={20}
@@ -59,7 +58,7 @@ function NewStudentFields({ initialCode, createOnly }: { initialCode: string; cr
         />
       </Field>
       <Field label="Họ và tên" id="new-name">
-        <Input name="name" id="new-name" required maxLength={255} />
+        <Input name="name" placeholder="Nguyễn Minh Anh" id="new-name" required maxLength={255} />
       </Field>
       <div className={createOnly ? "sm:col-span-2" : undefined}>
         <Field label="Email (tùy chọn)" id="new-email">
@@ -176,21 +175,18 @@ function StudentDialog({ course, group, year, createOnly, close }: Target & { cl
         className={
           mode === "bulk"
             ? "max-h-[92dvh] grid-cols-1 p-4 sm:max-w-3xl sm:p-6"
-            : "max-h-[90dvh] overflow-y-auto sm:max-w-xl"
+            : "max-h-[92dvh] grid-cols-1 p-4 sm:max-w-xl sm:p-6"
         }
       >
-        <DialogHeader>
-          <DialogTitle>Thêm sinh viên{course || group ? " vào " + (course?.code || group) : ""}</DialogTitle>
-          <DialogDescription>
-            {createOnly
+        <RosterHeader kind="student" title={<>Thêm sinh viên{course || group ? " vào " + (course?.code || group) : ""}</>}>
+          {createOnly
               ? "Sinh viên đăng nhập bằng MSSV và mật khẩu mặc định 123456."
               : course
                 ? "Đăng ký học phần không làm thay đổi lớp hành chính."
                 : "Mỗi sinh viên thuộc một lớp hành chính. Các đăng ký học phần được giữ nguyên."}
-          </DialogDescription>
-        </DialogHeader>
+        </RosterHeader>
         {!createOnly && (
-          <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
+          <div className="flex flex-wrap gap-1 rounded-2xl bg-slate-100 p-1">
             {[
               ["existing", "Tìm sinh viên"],
               ["new", "Tạo hồ sơ mới"],
@@ -199,10 +195,10 @@ function StudentDialog({ course, group, year, createOnly, close }: Target & { cl
               <Button
                 type="button"
                 key={key}
-                variant={mode === key ? "default" : "ghost"}
+                variant="ghost"
                 aria-pressed={mode === key}
                 disabled={save.isPending || importing}
-                className="flex-1"
+                className="min-h-10 flex-auto px-3 text-slate-600 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-sm"
                 onClick={() => {
                   setMode(key);
                   save.reset();
@@ -291,12 +287,11 @@ function StudentDialog({ course, group, year, createOnly, close }: Target & { cl
             {course && mode === "new" && (
               <div
                 role="note"
-                className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950"
+                className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-5 text-amber-950"
               >
-                <p className="font-semibold">Chỉ tạo hồ sơ mới khi sinh viên chưa có trong hệ thống</p>
+                <p className="font-semibold">Kiểm tra trước khi tạo hồ sơ</p>
                 <p>
-                  Khi bạn xác nhận, hệ thống sẽ tạo hồ sơ và tài khoản mới cho sinh viên, sau đó tự động thêm sinh viên
-                  vào lớp học phần <strong>{course.code}</strong>.
+                  Hệ thống sẽ tạo tài khoản và thêm sinh viên vào lớp <strong>{course.code}</strong>.
                 </p>
                 <p>
                   Nếu sinh viên đã có hồ sơ, hãy chọn <strong>Tìm sinh viên</strong>.
@@ -310,7 +305,7 @@ function StudentDialog({ course, group, year, createOnly, close }: Target & { cl
               />
             )}
             {(!course || mode === "new") && (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={course ? "Lớp hành chính (tùy chọn)" : "Lớp hành chính"} id="student-group">
                   <Input
                     id="student-group"

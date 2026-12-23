@@ -287,7 +287,7 @@ function StudentImport({ course, courses = [], classes = [] }: {
         />
       )}
       {course && showForm && (
-        <fieldset disabled={loading || confirming} className="@container mb-5 min-w-0">
+        <fieldset disabled={loading || confirming} className="@container mb-5 min-w-0 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-sm [&_input]:bg-white [&_label]:mb-2 [&_label]:block [&_label]:font-medium">
           <div className="grid gap-4 @2xl:grid-cols-2 @4xl:grid-cols-3">
             <CodePicker
               kind="course"
@@ -341,16 +341,16 @@ function StudentImport({ course, courses = [], classes = [] }: {
       {file && !preview && ready && !loading && <Button className="mt-3" onClick={() => void previewFile(file)}>Xem trước danh sách</Button>}
       {preview && (
         <div className="mt-6 workspace-panel p-5 sm:p-6">
-          <div className="mb-3 flex gap-4 text-sm">
-            <span>Tổng: {preview.totalRows}</span>
-            <span className="text-green-600">Hợp lệ: {preview.validRows}</span>
-            {course && <span>Bỏ qua: {skipped}</span>}
-            <span className="text-red-600">Lỗi: {preview.errorRows}</span>
+          <div className="mb-4 flex flex-wrap gap-2 text-sm font-medium tabular-nums [&>span]:rounded-lg [&>span]:px-3 [&>span]:py-2">
+            <span className="bg-slate-100">Tổng: {preview.totalRows}</span>
+            <span className="bg-emerald-50 text-emerald-800">Hợp lệ: {preview.validRows}</span>
+            {course && <span className="bg-amber-50 text-amber-900">Bỏ qua: {skipped}</span>}
+            <span className="bg-rose-50 text-rose-800">Lỗi: {preview.errorRows}</span>
           </div>
 
-          <div className="overflow-x-auto rounded border">
+          <div className="max-h-[50vh] overflow-auto rounded-xl border">
             <table className="w-full text-sm">
-              <thead className="bg-muted">
+              <thead className="sticky top-0 bg-slate-100 text-xs text-slate-700">
                 <tr>
                   <th className="p-2 text-left">Dòng</th>
                   <th className="p-2 text-left">MSSV</th>

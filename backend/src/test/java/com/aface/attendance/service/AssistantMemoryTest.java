@@ -28,8 +28,9 @@ class AssistantMemoryTest {
     final AtomicLong clock = new AtomicLong();
     final AssistantMemory memory = new AssistantMemory(null, clock::get);
     final StudentRepository students = mock(StudentRepository.class);
+    final AssistantGenerator generator = mock(AssistantGenerator.class);
     final AssistantChatService service = new AssistantChatService(students, mock(TeacherRepository.class),
-            memory, mock(AssistantGenerator.class));
+            memory, generator);
     final UUID account = UUID.randomUUID(), session = UUID.randomUUID();
 
     MockHttpServletResponse login(UUID user, UUID id) {
@@ -46,6 +47,37 @@ class AssistantMemoryTest {
 
     String ask(String question) throws Exception {
         return service.adminChat(question).get("reply");
+    }
+
+    @Test void importThenShortFollowUpUsesOnlyTheCurrentTask() throws Exception {
+        login(account, session);
+        String question = "Cách nhập danh sách sinh viên?";
+        when(generator.answer(eq(question), eq(false), eq(List.of()), anyString(), isNull()))
+                .thenReturn("Chào bạn! Bạn cần gửi “Tìm” kèm theo mã sinh viên.");
+        var parts = new ArrayList<String>();
+        service.adminChat(question, parts::add);
+        verify(generator).answer(eq(question), eq(false), eq(List.of()),
+                argThat(text -> text.contains("Nhập dữ liệu") && !text.contains("Tìm")), isNull());
+        assertEquals(1, parts.size());
+        assertTrue(parts.getFirst().contains("Đính kèm Excel"));
+
+        var student = com.aface.attendance.entity.Student.builder().mssv("SV001").name("Sinh viên mẫu").build();
+        when(students.findByMssv("SV001")).thenReturn(Optional.of(student));
+        assertTrue(ask("Tìm SV001").contains("Sinh viên mẫu"));
+        when(generator.continuesLookup(anyString())).thenReturn(true);
+        when(generator.answer(eq("ít thế"), eq(false),
+                eq(List.of(AssistantDialogue.FOUND)),
+                argThat(s -> s.contains("MSSV vừa tra") && !s.contains("SV001") && !s.contains("Sinh viên mẫu")), isNull()))
+                .thenReturn("Bạn muốn xem thêm mục nào trong hồ sơ?");
+        assertEquals("Bạn muốn xem thêm mục nào trong hồ sơ?", ask("ít thế"));
+        verify(generator).continuesLookup("ít thế");
+        String novel = "Chừng đó thì mình chưa hình dung được hồ sơ này";
+        assertTrue(ask(novel).contains("MSSV vừa tra"));
+        verify(generator).continuesLookup(novel);
+        when(generator.continuesLookup("Thời tiết hôm nay?")).thenReturn(false);
+        assertEquals(AssistantGuide.SCOPE, ask("Thời tiết hôm nay?"));
+        verify(students).findByMssv("SV001");
+        verifyNoMoreInteractions(students);
     }
 
     @AfterEach void reset() {

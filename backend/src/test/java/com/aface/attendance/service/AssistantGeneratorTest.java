@@ -31,6 +31,17 @@ class AssistantGeneratorTest {
                 List.of(Map.of("delta",Map.of("content",text))))) + "\n\n";
     }
 
+    @Test void infersLookupIntentFromRedactedConversation() {
+        server.expect(requestTo(url+"/chat/completions"))
+                .andExpect(jsonPath("$.messages[1].role").value("user"))
+                .andExpect(jsonPath("$.messages[2].role").value("assistant"))
+                .andExpect(jsonPath("$.messages[3].content").value("ít thế"))
+                .andRespond(withSuccess("""
+                    {"choices":[{"message":{"content":"YES"}}]}
+                    """, MediaType.APPLICATION_JSON));
+        assertTrue(generator.continuesLookup("ít thế"));
+    }
+
     @Test void writesFullAnswerWithRoleHistoryAndSanitizedMessage() {
         server.expect(requestTo(url+"/chat/completions"))
                 .andExpect(jsonPath("$.stream").value(false))

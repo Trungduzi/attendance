@@ -1,3 +1,4 @@
+import { RosterHeader } from "../roster-header";
 import { RosterImport } from "../roster-import";
 import { Withdrawn } from "../roster-tools";
 import { useRef, useState } from "react";
@@ -66,10 +67,9 @@ export default function TeacherClassDetailPage() {
     </>}
     <Dialog open={adding} onOpenChange={(open) => { if (!importing) setAdding(open); }}>
       <DialogContent className="max-h-[92dvh] grid-cols-1 p-4 sm:max-w-3xl sm:p-6">
-        <DialogHeader>
-          <DialogTitle>Thêm sinh viên vào {current?.classCode}</DialogTitle>
-          <DialogDescription>Chỉ sinh viên đã có hồ sơ mới có thể được giảng viên thêm vào lớp.</DialogDescription>
-        </DialogHeader>
+        <RosterHeader kind="student" title={<>Thêm sinh viên vào {current?.classCode}</>}>
+          Chỉ sinh viên đã có hồ sơ mới có thể được giảng viên thêm vào lớp.
+        </RosterHeader>
         {id && current && permission.data && (
           <RosterImport key={id} courseId={id} code={current.classCode} teacher saving={importing}
             setSaving={setImporting} close={() => setAdding(false)} />
