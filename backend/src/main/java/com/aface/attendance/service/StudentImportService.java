@@ -151,7 +151,7 @@ public class StudentImportService {
                 if (newClass) {
                     quick.requireCourseInfo();
                     target = university.saveClass(null, new UniversityService.ClassInput(quick.termId(), code,
-                            quick.courseCode().trim(), quick.courseName().trim(), null, null, null, false));
+                            quick.courseCode().trim(), quick.courseName().trim(), null, null, null));
                 }
                 String dataJson = objectMapper.writeValueAsString(row);
                 Optional<Student> existing = studentRepository.findByMssv(mssv);
@@ -199,7 +199,7 @@ public class StudentImportService {
         if (quick.enabled()) {
             if (code.length() > 50) throw new IllegalArgumentException("Mã lớp học phần tối đa 50 ký tự");
             var target = classes.findByCodeAndTermId(code, quick.termId()).orElse(null);
-            if (target != null && target.isArchived()) throw new IllegalArgumentException("Lớp đã lưu trữ");
+            if (target != null && target.isArchived()) throw new IllegalArgumentException("Lớp học phần đã kết thúc");
             if (target != null && quick.selectedClass() && courses.findByCode(quick.courseCode().trim())
                     .filter(c -> c.getId().equals(target.getCourseId())).isEmpty())
                 throw new IllegalArgumentException("Mã lớp đã thuộc học phần khác trong học kỳ này");

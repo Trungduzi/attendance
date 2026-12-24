@@ -265,6 +265,130 @@ class UniversityServiceTest {
         verifyNoInteractions(enrollments);
     }
 
+    @Test void checksStudentsWhenEnrollingRestoringAndSchedulingAcrossRooms() {
+        mutableClass();
+        student();
+        var date = LocalDate.of(2026, 9, 1);
+        var lesson = Schedule.builder().courseClassId(classId).date(date).roomId(UUID.randomUUID())
+            .startTiet(3).endTiet(5).build();
+        var other = Schedule.builder().courseClassId(UUID.randomUUID()).date(date).roomId(UUID.randomUUID())
+            .startTiet(1).endTiet(3).build();
+        var booked = mock(ScheduleRepository.StudentLesson.class);
+        when(booked.getMssv()).thenReturn("SV01");
+        when(booked.getClassCode()).thenReturn("B02");
+        when(booked.getLesson()).thenReturn(other);
+        when(schedules.findByCourseClassId(classId)).thenReturn(List.of(lesson));
+        when(schedules.findStudentLessons(List.of(studentId), classId, Set.of(date))).thenReturn(List.of(booked));
+        var input = new UniversityService.EnrollmentInput(List.of("SV01"), "REGULAR");
+        var error = assertThrows(IllegalArgumentException.class, () -> service.enroll(classId, input));
+        assertTrue(error.getMessage().contains("SV01 trùng lịch với lớp B02"));
+        verify(enrollments, never()).saveAll(any());
+
+        var withdrawn = Enrollment.builder().studentId(studentId).courseClassId(classId).status("WITHDRAWN").build();
+        when(enrollments.findById(new EnrollmentId(studentId, classId))).thenReturn(Optional.of(withdrawn));
+        assertThrows(IllegalArgumentException.class, () -> service.restore(classId, studentId));
+        assertEquals("WITHDRAWN", withdrawn.getStatus());
+
+        when(enrollments.findByCourseClassId(classId)).thenReturn(List.of(
+            Enrollment.builder().studentId(studentId).courseClassId(classId).build()));
+        when(schedules.findByDate(date)).thenReturn(List.of(other));
+        assertThrows(IllegalArgumentException.class, () -> service.checkNewLesson(lesson, null));
+        lesson.setStartTiet(4);
+        assertDoesNotThrow(() -> service.checkNewLesson(lesson, null));
+    }
+
+    @Test void preventsTeacherOverlapAcrossClassesAndReassignment() {
+        var date = LocalDate.now(AttendancePolicyService.ZONE).plusDays(1);
+        var teacher = UUID.randomUUID();
+        var other = CourseClass.builder().id(UUID.randomUUID()).teacherId(teacher).code("B02").build();
+        var booked = Schedule.builder().courseClassId(other.getId()).date(date).startTiet(1).endTiet(3)
+            .startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(9, 30)).build();
+        var lesson = Schedule.builder().courseClassId(classId).date(date).startTiet(3).endTiet(5).build();
+        when(teachers.findByIdForUpdate(teacher)).thenReturn(Optional.of(new Teacher()));
+        when(schedules.findByDate(date)).thenReturn(List.of(booked));
+        when(classes.findById(other.getId())).thenReturn(Optional.of(other));
+        when(schedules.findByCourseClassId(classId)).thenReturn(List.of(lesson));
+        var error = assertThrows(IllegalArgumentException.class, () -> service.checkNewLesson(lesson, teacher));
+        assertTrue(error.getMessage().contains("giảng viên với lớp B02"));
+        assertThrows(IllegalArgumentException.class, () -> service.changeTeacher(cc, teacher));
+        lesson.setStartTiet(4);
+        lesson.setStartTime(LocalTime.of(9, 15));
+        lesson.setEndTime(LocalTime.of(11, 0));
+        assertThrows(IllegalArgumentException.class, () -> service.checkNewLesson(lesson, teacher));
+        lesson.setStartTime(booked.getEndTime());
+        assertDoesNotThrow(() -> service.checkNewLesson(lesson, teacher));
+    }
+
+    @Test void handoverPreservesPastLessonsAndSessionsAcrossMultipleChanges() {
+        actor();
+        var today = LocalDate.now(AttendancePolicyService.ZONE);
+        var oldId = UUID.randomUUID();
+        var newId = UUID.randomUUID();
+        cc.setTeacherId(oldId);
+        when(teachers.findHistoricalName(oldId)).thenReturn(Optional.of("Thầy An"));
+        when(teachers.findByIdForUpdate(newId)).thenReturn(Optional.of(Teacher.builder().id(newId).name("Cô Hà").build()));
+        var past = Schedule.builder().id(UUID.randomUUID()).date(today.minusDays(1)).build();
+        var opened = Schedule.builder().id(UUID.randomUUID()).date(today).build();
+        var future = Schedule.builder().id(UUID.randomUUID()).date(today.plusDays(1)).build();
+        when(schedules.findByCourseClassId(classId)).thenReturn(List.of(past, opened, future));
+        when(sessions.findByCourseClassId(classId)).thenReturn(List.of(
+            AttendanceSession.builder().scheduleId(opened.getId()).status("CLOSED").build()));
+
+        service.changeTeacher(cc, newId);
+        assertEquals(newId, cc.getTeacherId());
+        service.changeTeacher(cc, null);
+        assertNull(cc.getTeacherId());
+        for (var lesson : List.of(past, opened)) {
+            assertTrue(lesson.isTeacherFrozen());
+            assertEquals(oldId, lesson.getLessonTeacherId());
+            assertEquals("Thầy An", lesson.getLessonTeacherName());
+        }
+        assertFalse(future.isTeacherFrozen());
+        verify(schedules).findByDate(future.getDate());
+        verify(schedules, never()).findByDate(past.getDate());
+        verify(schedules, never()).findByDate(today);
+        verify(jdbc).update(contains("academic_audit"), argThat((Map<String, ?> p) ->
+            "TEACHER_CHANGED".equals(p.get("action")) && p.get("details").toString().contains("Thầy An → Cô Hà")));
+    }
+
+    @Test void laterAssignmentDoesNotClaimPreviouslyUnassignedLessons() {
+        actor();
+        var past = Schedule.builder().date(LocalDate.now(AttendancePolicyService.ZONE).minusDays(1)).build();
+        var teacher = UUID.randomUUID();
+        when(teachers.findByIdForUpdate(teacher)).thenReturn(Optional.of(new Teacher()));
+        when(schedules.findByCourseClassId(classId)).thenReturn(List.of(past));
+        service.changeTeacher(cc, teacher);
+        assertTrue(past.isTeacherFrozen());
+        assertNull(past.getLessonTeacherId());
+        assertNull(past.getLessonTeacherName());
+    }
+
+    @Test void completionBlocksSettingsAndLessonsUntilExplicitlyReopened() {
+        mutableClass();
+        actor();
+        var input = new UniversityService.ClassInput(termId, "X", "AT101", "Course", null, 50, 20);
+        service.setCompleted(classId, true);
+        assertTrue(cc.isArchived());
+        assertThrows(IllegalArgumentException.class, () -> service.saveClass(classId, input));
+        assertThrows(IllegalArgumentException.class, () -> service.addLesson(classId,
+            new UniversityService.LessonInput(term.getStartDate(), "A01", 1, 3)));
+        verify(classes, never()).saveAndFlush(any());
+        term.setClosed(true);
+        assertThrows(IllegalArgumentException.class, () -> service.setCompleted(classId, false));
+        assertTrue(cc.isArchived());
+        term.setClosed(false);
+        service.setCompleted(classId, false);
+        assertFalse(cc.isArchived());
+        assertSame(cc, service.requireMutableClass(classId));
+    }
+
+    @Test void cannotCompleteWithAnOpenSession() {
+        mutableClass();
+        when(sessions.findByCourseClassId(classId)).thenReturn(List.of(AttendanceSession.builder().status("OPEN").build()));
+        assertThrows(IllegalArgumentException.class, () -> service.setCompleted(classId, true));
+        assertFalse(cc.isArchived());
+    }
+
     @Test void createsMissingRoomWithLesson() {
         mutableClass();
         actor();
@@ -365,7 +489,7 @@ class UniversityServiceTest {
     @Test void sameCodeInSameTermIsRejected() {
         when(terms.findByIdForUpdate(termId)).thenReturn(Optional.of(term));
         when(classes.findByCodeAndTermId(cc.getCode(),termId)).thenReturn(Optional.of(cc));
-        assertThrows(IllegalArgumentException.class,()->service.saveClass(null,new UniversityService.ClassInput(termId,cc.getCode(),"AT101","Course",null,50,20,false)));
+        assertThrows(IllegalArgumentException.class,()->service.saveClass(null,new UniversityService.ClassInput(termId,cc.getCode(),"AT101","Course",null,50,20)));
         verify(classes,never()).saveAndFlush(any());
     }
     @Test void autoOpeningSkipsArchivedAndClosedTerms() {

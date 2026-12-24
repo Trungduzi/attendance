@@ -52,12 +52,12 @@ export function SessionBadge({ status }: { status: "OPEN" | "CLOSED" }) {
   );
 }
 
-export function SessionHeading({ session }: { session: TeacherSession }) {
+export function SessionHeading({ session, closing = false }: { session: TeacherSession; closing?: boolean }) {
   return (
     <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="font-display text-xl font-bold tracking-tight">{session.courseName || session.courseCode || "Buổi học"}</h2>
-        <SessionBadge status={session.status} />
+        {closing ? <span className="text-xs font-semibold text-amber-800">Đang chốt</span> : <SessionBadge status={session.status} />}
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
         <span className="font-semibold text-brand-800">{[session.classCode, session.termLabel].filter(Boolean).join(" · ")}</span>

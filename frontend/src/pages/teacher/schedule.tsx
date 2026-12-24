@@ -21,7 +21,7 @@ import { ScheduleSummary } from "@/components/common/schedule-summary";
 import { WeekStrip } from "@/components/common/week-strip";
 import { Button } from "@/components/ui/button";
 
-import { calendarDateKey, formatSchoolDate, schoolToday, teacherApi, useTeacherSchedules } from "./teacher-data";
+import { calendarDateKey, formatSchoolDate, teacherApi, useLessonClock, useTeacherSchedules } from "./teacher-data";
 import type { TeacherSchedule } from "./teacher-data";
 import { ErrorNotice, SessionBadge } from "./teacher-ui";
 
@@ -29,7 +29,7 @@ export default function TeacherSchedulePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const schedules = useTeacherSchedules();
-  const today = schoolToday();
+  const { today, hasEnded } = useLessonClock(schedules.data);
   const [selectedDate, setSelectedDate] = useState(today);
   const [month, setMonth] = useState(() => new Date(`${today}T12:00:00`));
   const create = useMutation({
@@ -173,7 +173,7 @@ export default function TeacherSchedulePage() {
                       </span>
                       {item.sessionStatus === "OPEN" && !item.attendanceAllowed ? (
                         <span className="text-xs font-medium text-amber-700">
-                          Hết thời gian điểm danh · Chưa kết thúc
+                          Tạm ngừng nhận điểm danh
                         </span>
                       ) : item.sessionStatus ? (
                         <SessionBadge status={item.sessionStatus} />
@@ -210,6 +210,8 @@ export default function TeacherSchedulePage() {
                             <ArrowRight aria-hidden="true" />
                           </Link>
                         </Button>
+                      ) : hasEnded(item) ? (
+                        <p className="text-xs leading-5 text-slate-500">Đã hết giờ học</p>
                       ) : (
                         <>
                           <Button

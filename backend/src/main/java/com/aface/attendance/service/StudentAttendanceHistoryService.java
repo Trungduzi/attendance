@@ -30,7 +30,8 @@ public class StudentAttendanceHistoryService {
                        c.code AS "classCode", co.code AS "courseCode", co.name AS "courseName",
                        sc.date, sc.start_tiet AS "startTiet", sc.end_tiet AS "endTiet",
                        sc.start_time AS "startTime", sc.end_time AS "endTime", rm.name AS "roomName",
-                       t.name AS "teacherName", a.status AS "sessionStatus", r.id AS "recordId",
+                       CASE WHEN sc.teacher_frozen THEN sc.lesson_teacher_name ELSE t.name END AS "teacherName",
+                       a.status AS "sessionStatus", r.id AS "recordId",
                        CASE
                            WHEN v.status = 'PENDING' AND coalesce(r.status, '') NOT IN ('PRESENT', 'LATE')
                                 AND (NOT coalesce(r.manual_override, false) OR r.manual_updated_at IS NULL

@@ -45,6 +45,11 @@ public class UniversityController {
     @GetMapping("/classes") public Object classes(@RequestParam(required=false) String year,@RequestParam(required=false) String termId,@RequestParam(required=false) String q,@RequestParam(required=false) String teacherId,@RequestParam(required=false) String cohort,@RequestParam(required=false) String state,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="25") int size) { return ApiResponse.success(queries.classes(year,termId,q,teacherId,cohort,state,page,size)); }
     @PostMapping("/classes") public Object createClass(@RequestBody UniversityService.ClassInput input) { return ApiResponse.success(service.saveClass(null,input)); }
     @PutMapping("/classes/{id}") public Object updateClass(@PathVariable UUID id,@RequestBody UniversityService.ClassInput input) { return ApiResponse.success(service.saveClass(id,input)); }
+    public record CompletionInput(@jakarta.validation.constraints.NotNull Boolean completed) {}
+    @PatchMapping("/classes/{id}/completion")
+    public Object setCompleted(@PathVariable UUID id, @jakarta.validation.Valid @RequestBody CompletionInput input) {
+        return ApiResponse.success(service.setCompleted(id, input.completed()));
+    }
     @GetMapping("/classes/{id}") public Object detail(@PathVariable UUID id,@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size) { return ApiResponse.success(queries.detail(id,q,page,size)); }
     @PostMapping("/classes/{id}/enrollments") public Object enroll(@PathVariable UUID id,@RequestBody UniversityService.EnrollmentInput input) { return ApiResponse.success(service.enroll(id,input)); }
     @PostMapping("/classes/{id}/enrollments/preview")

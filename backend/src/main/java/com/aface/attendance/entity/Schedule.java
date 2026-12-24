@@ -15,6 +15,9 @@ public class Schedule {
     private UUID id;
     @Column(name = "course_class_id", nullable = false)
     private UUID courseClassId;
+    private boolean teacherFrozen;
+    private UUID lessonTeacherId;
+    private String lessonTeacherName;
     @Column(name = "room_id")
     private UUID roomId;
     private LocalDate date;

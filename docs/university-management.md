@@ -39,15 +39,36 @@ flowchart TD
    học lần đầu, học lại hoặc cải thiện. Học lại không tạo MSSV mới.
 5. **Thời khóa biểu:** chọn đúng học kỳ trước khi tải Excel. Mã lớp được đối chiếu
    trong học kỳ đó; ngày học ngoài học kỳ bị từ chối.
+   Trong **Khung giờ ca học**, có thể nhập nhiều ca từ Excel hoặc chọn **Chỉnh sửa**
+   cạnh một ca ở **Khung giờ đang áp dụng**. Sửa giờ bắt đầu và giờ kết thúc rồi
+   chọn **Lưu thay đổi**. Hệ thống kiểm tra giờ chồng lấn và đồng bộ các buổi có
+   cùng cặp tiết, kể cả lịch đã nhập trước đó. Phiên điểm danh thông thường đang
+   mở sẽ theo giờ kết thúc mới. Nếu giờ này đã qua, hệ thống sẽ tự chốt.
 6. **Giám sát điểm danh:** lọc theo năm, kỳ, giảng viên, khóa hoặc tình trạng.
    Mở từng lớp để xem sĩ số, buổi học, bảng tổng hợp và lịch sử điều chỉnh.
-7. **Buổi bị bỏ sót:** với buổi trước hôm nay và chưa có phiên, dùng **Lập biên bản**,
-   nhập danh sách MSSV có mặt, đi muộn và vắng đã xác minh, ghi lý do rồi xác nhận.
-   Chỉ danh sách đã nhập được lưu; các sinh viên khác không bị tự đánh dấu vắng.
-8. **Kết thúc đợt học:** khóa học kỳ hoặc lưu trữ lớp. Mở khóa/khôi phục khi cần
-   tiếp tục quản lý; không xóa lớp cũ để mở lớp năm sau.
+   Hệ thống tự mở trước giờ học 30 phút và tự chốt khi hết ca theo giờ Việt Nam,
+   kể cả khi giảng viên đã rời trang. Ví dụ, ca 12:30–14:55 ngừng nhận điểm danh
+   từ 14:55. Phiên mở lại trong giờ học cũng chốt chậm nhất khi hết ca. Nếu được
+   phép mở lại sau giờ học, phiên đó áp dụng thời lượng mở lại do admin cấu hình.
+7. Với **buổi bị bỏ sót** trước hôm nay và chưa có phiên, chọn **Điểm danh bổ sung**.
+   Hệ thống mặc định **Có mặt** cho toàn bộ sinh viên đang đăng ký lớp tại thời điểm
+   mở biên bản. Đối chiếu với danh sách thực tế, tìm theo tên (có hoặc không dấu)
+   hoặc MSSV và chọn **Đi muộn** hoặc **Vắng** cho từng người. Ghi lý do và xác nhận
+   trước khi chốt. Hệ thống lưu cả danh sách, kể cả những dòng đang bị ẩn do tìm kiếm.
+8. **Đổi giảng viên** trong **Thiết lập lớp**. Các buổi chưa bắt đầu và chưa có
+   phiên điểm danh theo phân công mới. Các buổi đã bắt đầu hoặc đã có phiên vẫn
+   ghi nhận giảng viên trước khi bàn giao. Nhật ký lớp ghi lại các lần đổi người dạy.
+9. **Kết thúc lớp** khi đã dạy xong. Cần đóng các phiên điểm danh đang mở trước.
+   Khi lớp đã kết thúc hoặc học kỳ đã khóa, admin vẫn xem được lịch sử nhưng không
+   thể sửa thiết lập hay thêm buổi. Chọn **Mở lại lớp** nếu cần dạy tiếp trong kỳ
+   đang mở. Các lớp lưu trữ từ trước cũng dùng thao tác này.
 
 ## Giữ đúng lịch sử
+
+- Từ phiên bản cơ sở dữ liệu V26, khi bàn giao lớp, hệ thống lưu mã định danh và
+  tên giảng viên của từng buổi đã diễn ra, kể cả trường hợp chưa phân công.
+  Các lần bàn giao sau không ghi đè thông tin này. Các lần đổi người dạy trước V26
+  không có đủ dữ liệu để tự động khôi phục giảng viên từng buổi.
 
 - Sĩ số lấy từ đăng ký `ACTIVE`; rút đăng ký chuyển sang `WITHDRAWN`, giữ hồ sơ,
   lý do và thời điểm. Có thể đăng ký lại mà không xóa lịch sử cũ.

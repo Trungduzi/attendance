@@ -11,6 +11,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface StudentRepository extends JpaRepository<Student, UUID> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Student s where s.id in :ids order by s.id")
+    List<Student> lockForScheduling(@Param("ids") Collection<UUID> ids);
+
     Optional<Student> findByMssv(String mssv);
     List<Student> findByMssvIn(Collection<String> mssvs);
     boolean existsByMssv(String mssv);

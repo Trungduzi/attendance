@@ -9,8 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -50,9 +48,7 @@ public class AttendanceSessionService {
         }
         AttendanceDate.requireToday(schedule);
         policy.requireManualOpen(schedule);
-        if (schedule.getEndTime() == null) throw new IllegalArgumentException("Chưa có giờ kết thúc ca học. Vui lòng liên hệ quản trị viên để đồng bộ khung giờ.");
-        Instant deadline = schedule.getDate().atTime(schedule.getEndTime()).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant().plusSeconds(1800);
-        if (!deadline.isAfter(Instant.now())) deadline = Instant.now().plusSeconds(1800);
+        Instant deadline = AttendancePolicyService.end(schedule);
         var session = AttendanceSession.builder().id(UUID.randomUUID()).scheduleId(scheduleId)
                 .courseClassId(schedule.getCourseClassId()).status("OPEN")
                 .createdBy(access.currentUser().getId()).startedAt(Instant.now()).autoCloseAt(deadline).build();
@@ -86,7 +82,7 @@ public class AttendanceSessionService {
         if (!university.canAutoOpen(schedule.getCourseClassId())) return;
         var session = AttendanceSession.builder().id(UUID.randomUUID()).scheduleId(scheduleId)
                 .courseClassId(schedule.getCourseClassId()).status("OPEN").startedAt(Instant.now())
-                .autoCloseAt(AttendancePolicyService.end(schedule).plusSeconds(1800)).build();
+                .autoCloseAt(AttendancePolicyService.end(schedule)).build();
         issueQr(session);
         sessionRepo.save(session);
         audit.record(session, "AUTO_OPEN", null, session.getStartedAt());
@@ -97,11 +93,11 @@ public class AttendanceSessionService {
         var session = sessionRepo.findByIdForUpdate(sessionId).orElse(null);
         if (session == null || !"OPEN".equals(session.getStatus())) return;
         var schedule = scheduleRepo.findById(session.getScheduleId()).orElse(null);
-        if (schedule != null && session.getAutoCloseAt() == null && schedule.getDate() != null && schedule.getEndTime() != null) {
-            session.setAutoCloseAt(schedule.getDate().atTime(schedule.getEndTime()).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant().plusSeconds(1800));
-            sessionRepo.save(session);
-        }
-        if (session.getAutoCloseAt() != null && !session.getAutoCloseAt().isAfter(Instant.now())) closeLocked(session, true);
+        // Correct open sessions carrying the old 30-minute extension under the same row lock.
+        Instant deadline = AttendancePolicyService.closeDeadline(schedule, session);
+        if (deadline == null) return;
+        session.setAutoCloseAt(deadline);
+        if (!deadline.isAfter(Instant.now())) closeLocked(session, true);
     }
 
     private void closeLocked(AttendanceSession session, boolean automatic) {
@@ -138,6 +134,7 @@ public class AttendanceSessionService {
         session.setReopenedAt(reopenedAt);
         session.setAutoCloseAt(reopenedAt.plusSeconds(settings.getReopenDurationMinutes() * 60L));
         session.setReopenCount(session.getReopenCount() + 1);
+        session.setAutoCloseAt(AttendancePolicyService.closeDeadline(schedule, session));
         issueQr(session);
         sessionRepo.save(session);
         audit.record(session, "REOPEN", access.currentUser(), reopenedAt);
@@ -214,7 +211,8 @@ public class AttendanceSessionService {
         result.put("totalCount", students.size());
         result.put("presentCount", present);
         result.put("remainingCount", students.size() - present);
-        result.put("autoCloseAt", session.getAutoCloseAt());
+        result.put("autoCloseAt", "OPEN".equals(session.getStatus())
+                ? AttendancePolicyService.closeDeadline(schedule, session) : session.getAutoCloseAt());
         boolean attendanceAllowed = policy.attendanceAllowed(schedule, session);
         result.put("reopenCount", session.getReopenCount());
         result.put("canReopen", !courseClass.isArchived() && (term == null || !term.isClosed()) && "CLOSED".equals(session.getStatus()) && policy.canReopen(schedule, session));

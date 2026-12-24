@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { ErrorNotice } from "@/pages/teacher/teacher-ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -39,10 +40,9 @@ export function AcademicClassForm({
     courseName: item?.courseName || "",
     teacherId: item?.teacherId || "",
     capacity: item?.capacity?.toString() || "",
-    warningPercent: item?.warningPercent?.toString() || "20",
-    archived: item?.archived || false
+    warningPercent: item?.warningPercent?.toString() || "20"
   });
-  const change = (key: string, value: string | boolean) => setForm((f) => ({ ...f, [key]: value }));
+  const change = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
   const save = useMutation({
     mutationFn: async () => {
       const body = {
@@ -63,6 +63,7 @@ export function AcademicClassForm({
     onSuccess: async (value) => {
       await client.invalidateQueries({ queryKey: ["academic"] });
       await client.invalidateQueries({ queryKey: ["teacher"] });
+      await client.invalidateQueries({ queryKey: ["admin", "directory"] });
       toast.success(item ? "Đã cập nhật lớp học phần" : "Đã mở lớp học phần");
       onClose();
       onSaved?.(value.id);
@@ -110,10 +111,19 @@ export function AcademicClassForm({
                       </option>
                     ))}
                 </AcademicSelect>
-                {!terms.isPending && !terms.data?.length && (
-                  <p className="mt-2 text-xs text-amber-800">Tạo năm học và học kỳ trước khi mở lớp.</p>
-                )}
               </Field>
+              {!item?.termId && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {terms.data?.length === 0 && "Chưa có học kỳ nào. "}
+                  <Link
+                    to="/admin/academic-terms"
+                    state={{ createTerm: true }}
+                    className="font-semibold text-primary underline underline-offset-4"
+                  >
+                    Tạo học kỳ
+                  </Link>
+                </p>
+              )}
             </div>
             <Field label="Mã lớp học phần" id="class-code">
               <Input
@@ -201,12 +211,6 @@ export function AcademicClassForm({
               />
             </Field>
           </div>
-          {item && (
-            <label className="flex min-h-11 items-center gap-3 rounded-xl border p-3 text-sm">
-              <input type="checkbox" checked={form.archived} onChange={(e) => change("archived", e.target.checked)} />
-              Lưu trữ lớp (giữ đầy đủ lịch sử điểm danh)
-            </label>
-          )}
           {save.isError && <ErrorNotice error={save.error} />}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>

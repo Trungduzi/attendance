@@ -107,6 +107,7 @@ class AttendanceSessionServiceTest {
         when(qrTokenUtil.getExpirationSeconds()).thenReturn(30L);
         stubSummary();
         var result = service.create(scheduleId);
+        assertEquals(AttendancePolicyService.end(schedule), result.get("autoCloseAt"));
         verify(sessionRepo).save(argThat(s -> actor.getId().equals(s.getCreatedBy()) && scheduleId.equals(s.getScheduleId())
                 && classId.equals(s.getCourseClassId()) && s.getQrExpiresAt().isAfter(Instant.now())));
         assertEquals("fresh-qr", result.get("qrToken"));
@@ -192,7 +193,9 @@ class AttendanceSessionServiceTest {
     }
 
     @Test void reopeningClosedSessionGrantsThirtyMinutesWithoutDeletingAttendance() {
+        schedule.setDate(schedule.getDate().minusDays(1));
         session.setStatus("CLOSED");
+        when(policy.attendanceAllowed(schedule, session)).thenReturn(true);
         when(sessionRepo.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
         when(scheduleRepo.findByIdForUpdate(scheduleId)).thenReturn(Optional.of(schedule));
         when(qrTokenUtil.generate(sessionId)).thenReturn("new-qr");
@@ -229,6 +232,24 @@ class AttendanceSessionServiceTest {
         verify(audit).record(eq(session), eq("AUTO_CLOSE"), isNull(), eq(session.getClosedAt()));
     }
 
+    @Test void pollingClosesLegacySessionAtLessonEndOnlyOnceAndInvalidatesQr() {
+        schedule.setDate(schedule.getDate().minusDays(1));
+        schedule.setStartTime(java.time.LocalTime.of(12, 30));
+        schedule.setEndTime(java.time.LocalTime.of(14, 55));
+        session.setQrExpiresAt(Instant.now().plusSeconds(60));
+        when(sessionRepo.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        when(scheduleRepo.findById(scheduleId)).thenReturn(Optional.of(schedule));
+        service.closeIfOverdue(sessionId);
+        service.closeIfOverdue(sessionId);
+        assertEquals(AttendancePolicyService.end(schedule), session.getAutoCloseAt());
+        assertEquals("CLOSED", session.getStatus());
+        assertNull(session.getQrTokenHash());
+        assertNull(session.getQrExpiresAt());
+        verify(recordRepo).saveAll(anyList());
+        verify(events).afterCommit(eq(sessionId), anyMap());
+        verify(audit).record(eq(session), eq("AUTO_CLOSE"), isNull(), eq(session.getClosedAt()));
+    }
+
     @Test void autoOpenRecordsSystemEventWithItsActualOpeningTime() {
         schedule.setStartTime(java.time.LocalTime.of(7, 0));
         schedule.setEndTime(java.time.LocalTime.of(23, 59));
@@ -238,6 +259,7 @@ class AttendanceSessionServiceTest {
         service.autoOpen(scheduleId);
         var saved = org.mockito.ArgumentCaptor.forClass(AttendanceSession.class);
         verify(sessionRepo).save(saved.capture());
+        assertEquals(AttendancePolicyService.end(schedule), saved.getValue().getAutoCloseAt());
         verify(audit).record(eq(saved.getValue()), eq("AUTO_OPEN"), isNull(), eq(saved.getValue().getStartedAt()));
         verifyNoInteractions(access);
     }

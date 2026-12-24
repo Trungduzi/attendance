@@ -107,7 +107,7 @@ export default function AttendanceSettingsPage() {
     <div className="workspace-page">
       <PageHeader
         title="Cấu hình điểm danh"
-        description="Thiết lập quyền mở phiên cho toàn bộ giảng viên. Với ca đã có khung giờ, hệ thống tự mở điểm danh trước giờ học 30 phút và đóng sau khi kết thúc ca 30 phút."
+        description="Thiết lập quyền mở phiên cho toàn bộ giảng viên. Với ca đã có khung giờ, hệ thống tự mở điểm danh trước giờ học 30 phút và tự đóng đúng giờ kết thúc ca."
       />
       {error && (
         <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
@@ -134,7 +134,7 @@ export default function AttendanceSettingsPage() {
         >
           <FormSection
             title="Giảng viên chủ động mở phiên"
-            description="Khoảng thời gian được phép mở phiên điểm danh lần đầu."
+            description="Giảng viên chỉ được mở phiên lần đầu trong khoảng thời gian cho phép và trước khi ca học kết thúc."
           >
             {toggle("manualOpenEnabled", "Cho phép giảng viên chủ động mở phiên")}
             <fieldset
@@ -154,7 +154,7 @@ export default function AttendanceSettingsPage() {
           </FormSection>
           <FormSection
             title="Mở lại phiên đã đóng"
-            description="Giới hạn thời gian và số lần giảng viên được mở lại một phiên điểm danh."
+            description="Nếu mở lại trong giờ học, phiên sẽ đóng chậm nhất khi hết ca. Nếu mở lại sau giờ học, phiên sẽ đóng theo thời lượng bên dưới."
           >
             {toggle("reopenEnabled", "Cho phép giảng viên mở lại phiên")}
             <fieldset

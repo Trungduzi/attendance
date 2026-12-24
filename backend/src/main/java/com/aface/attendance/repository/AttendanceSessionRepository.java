@@ -15,6 +15,8 @@ public interface AttendanceSessionRepository extends JpaRepository<AttendanceSes
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from AttendanceSession s where s.id = :id")
     Optional<AttendanceSession> findByIdForUpdate(@Param("id") UUID id);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<AttendanceSession> findByScheduleIdInAndStatus(Collection<UUID> scheduleIds, String status);
     List<AttendanceSession> findByCourseClassIdInOrderByStartedAtDesc(Collection<UUID> classIds);
     List<AttendanceSession> findByScheduleIdOrderByStartedAtDesc(UUID scheduleId);
     List<AttendanceSession> findByScheduleId(UUID scheduleId);

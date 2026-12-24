@@ -128,7 +128,7 @@ export default function CourseClassesPage({ report = false }: { report?: boolean
               <option value="open">Đang điểm danh</option>
               <option value="warning">Có cảnh báo vắng</option>
               <option value="missing">Có buổi chưa mở điểm danh</option>
-              <option value="archived">Đã lưu trữ</option>
+              <option value="archived">Đã kết thúc</option>
             </AcademicSelect>
           </Field>
           <div className="@3xl:col-span-2">
@@ -210,7 +210,8 @@ export default function CourseClassesPage({ report = false }: { report?: boolean
                         </Link>
                         <p className="mt-1 text-xs text-slate-500">
                           {termLabel(c)}
-                          {c.archived ? " · Lưu trữ" : c.termClosed ? " · Đã khóa" : ""}
+                          {c.archived && " · Lớp đã kết thúc"}
+                          {c.termClosed && " · Học kỳ đã khóa"}
                         </p>
                       </td>
                       <td className="max-w-[190px] px-4 py-4 text-slate-600">

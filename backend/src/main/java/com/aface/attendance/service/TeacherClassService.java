@@ -64,6 +64,7 @@ public class TeacherClassService {
         out.put("id", courseClass.getId());
         out.put("classCode", courseClass.getCode());
         var term = courseClass.getTermId() == null ? null : terms.findById(courseClass.getTermId()).orElse(null);
+        if (courseClass.isArchived() || (term != null && term.isClosed())) state = "COMPLETED";
         out.put("termLabel", term == null ? "Chưa phân kỳ" : term.getAcademicYear() + " · " + term.getName());
         out.put("courseCode", course == null ? null : course.getCode());
         out.put("courseName", course == null ? null : course.getName());

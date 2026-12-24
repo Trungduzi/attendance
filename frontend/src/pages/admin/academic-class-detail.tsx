@@ -1,9 +1,9 @@
 import { useDeferredValue, useState } from "react";
 
-import { formatSchoolDate, schoolToday, teacherApi } from "@/pages/teacher/teacher-data";
+import { formatSchoolDate, teacherApi, useLessonClock } from "@/pages/teacher/teacher-data";
 import { ErrorNotice } from "@/pages/teacher/teacher-ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download, Settings2 } from "lucide-react";
+import { ArrowLeft, CircleCheck, Download, RotateCcw, Settings2 } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -15,13 +15,15 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle
+  DialogTitle,
+  DialogTrigger
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
 import { LessonForm, Restore } from "../roster-tools";
 import { AcademicClassForm } from "./academic-class-form";
 import {
+  type ClassItem,
   type Lesson,
   type RosterStudent,
   academicApi,
@@ -54,6 +56,78 @@ const cellStyles: Record<string, string> = {
   NONE: "text-slate-400"
 };
 
+function ClassSettings({ item, inline = false }: { item: ClassItem; inline?: boolean }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <>
+      {inline ? (
+        <button className="font-semibold underline" onClick={() => setEditing(true)}>
+          Thiết lập lớp
+        </button>
+      ) : (
+        <Button variant="outline" onClick={() => setEditing(true)}>
+          <Settings2 />
+          Thiết lập lớp
+        </Button>
+      )}
+      {editing && <AcademicClassForm item={item} onClose={() => setEditing(false)} />}
+    </>
+  );
+}
+
+function ClassCompletion({ item, refresh }: { item: ClassItem; refresh: () => Promise<void> }) {
+  const [confirming, setConfirming] = useState(false);
+  const client = useQueryClient();
+  const action = item.archived ? "Mở lại lớp" : "Kết thúc lớp";
+  const change = useMutation({
+    mutationFn: () =>
+      academicApi.patch(`${academicRoot}/classes/${item.id}/completion`, { completed: !item.archived }, { silent: true }),
+    onSuccess: async () => {
+      await Promise.all([refresh(), client.invalidateQueries({ queryKey: ["admin", "directory"] })]);
+      setConfirming(false);
+      toast.success(item.archived ? "Đã mở lại lớp" : "Đã kết thúc lớp");
+    }
+  });
+  return (
+    <Dialog
+      open={confirming}
+      onOpenChange={(open) => {
+        if (change.isPending) return;
+        change.reset();
+        setConfirming(open);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="outline">
+          {item.archived ? <RotateCcw /> : <CircleCheck />}
+          {action}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {action} {item.code}?
+          </DialogTitle>
+          <DialogDescription>
+            {item.archived
+              ? "Bạn có thể chỉnh sửa thiết lập lớp, thêm buổi học và tiếp tục điểm danh."
+              : "Bạn vẫn xem được lịch sử điểm danh. Để sửa thiết lập hoặc thêm buổi học, bạn cần mở lại lớp."}
+          </DialogDescription>
+        </DialogHeader>
+        {change.isError && <ErrorNotice error={change.error} />}
+        <DialogFooter>
+          <Button variant="outline" disabled={change.isPending} onClick={() => setConfirming(false)}>
+            Hủy
+          </Button>
+          <Button disabled={change.isPending} onClick={() => change.mutate()}>
+            {change.isPending ? "Đang lưu…" : action}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function AcademicClassDetailPage() {
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
@@ -62,8 +136,8 @@ export default function AcademicClassDetailPage() {
   const search = useDeferredValue(q);
   const [page, setPage] = useState(0);
   const detail = useAcademicClass(id, search, page);
+  const { today, hasEnded } = useLessonClock(detail.data?.lessons);
   const client = useQueryClient();
-  const [editing, setEditing] = useState(false);
   const [withdrawing, setWithdrawing] = useState<RosterStudent | null>(null);
   const [password, setPassword] = useState("");
   const [reason, setReason] = useState("");
@@ -139,7 +213,8 @@ export default function AcademicClassDetailPage() {
             {termLabel(cc)}
             <br />
             {cc.teacherName || "Chưa phân công giảng viên"}
-            {locked ? " · Đã khóa / lưu trữ" : ""}
+            {cc.archived && " · Lớp đã kết thúc"}
+            {cc.termClosed && " · Học kỳ đã khóa"}
           </>
         }
         actions={
@@ -148,10 +223,8 @@ export default function AcademicClassDetailPage() {
               <Download />
               {exportFile.isPending ? "Đang xuất…" : "Xuất bảng điểm danh"}
             </Button>
-            <Button variant="outline" disabled={cc.termClosed} onClick={() => setEditing(true)}>
-              <Settings2 />
-              Thiết lập lớp
-            </Button>
+            {!locked && <ClassSettings key={id} item={cc} />}
+            {!cc.termClosed && <ClassCompletion key={`${id}-${cc.archived}`} item={cc} refresh={refresh} />}
           </>
         }
       />
@@ -170,13 +243,9 @@ export default function AcademicClassDetailPage() {
           ]}
         />
       </div>
-      {!cc.termId && (
+      {!cc.termId && !locked && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          Lớp này chưa được phân kỳ. Vào{" "}
-          <button className="font-semibold underline" onClick={() => setEditing(true)}>
-            Thiết lập lớp
-          </button>{" "}
-          để gán đúng năm học và học kỳ.
+          Lớp này chưa được phân kỳ. Vào <ClassSettings key={id} item={cc} inline /> để gán đúng năm học và học kỳ.
         </div>
       )}
       {exportFile.isError && <ErrorNotice error={exportFile.error} />}{" "}
@@ -391,22 +460,29 @@ export default function AcademicClassDetailPage() {
               <h2 className="font-semibold">
                 Các buổi học <span className="ml-1 text-slate-400">({lessons.length})</span>
               </h2>
-              {!locked && <LessonForm root={academicRoot + "/classes/" + id} refresh={refresh} />}
-              <Button asChild variant="outline">
-                <Link to={`/admin/import-timetable${cc.termId ? `?termId=${cc.termId}` : ""}`}>
-                  Nhập thời khóa biểu
-                </Link>
-              </Button>
+              {!locked && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <LessonForm root={academicRoot + "/classes/" + id} refresh={refresh} />
+                  <Button asChild>
+                    <Link to={`/admin/import-timetable${cc.termId ? `?termId=${cc.termId}` : ""}`}>
+                      Nhập thời khóa biểu
+                    </Link>
+                  </Button>
+                </div>
+              )}
             </div>
             {!lessons.length ? (
-              <AcademicEmpty>Chưa có buổi học. Nhập thời khóa biểu cho đúng học kỳ của lớp.</AcademicEmpty>
+              <AcademicEmpty>
+                Chưa có buổi học.{!locked && " Bạn có thể thêm buổi học hoặc nhập thời khóa biểu."}
+              </AcademicEmpty>
             ) : (
               <div className="max-h-[420px] overflow-auto">
-                <table className="w-full min-w-[650px] text-left text-sm">
+                <table className="w-full min-w-[800px] text-left text-sm">
                   <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500">
                     <tr>
                       <th className="p-4">Ngày học</th>
                       <th className="p-4">Tiết · Phòng</th>
+                      <th className="p-4">Giảng viên</th>
                       <th className="p-4">Trạng thái</th>
                       <th className="p-4">Có mặt / vắng</th>
                       <th className="p-4">Chi tiết</th>
@@ -422,15 +498,16 @@ export default function AcademicClassDetailPage() {
                         <td className="p-4">
                           {l.startTiet}–{l.endTiet} · {l.roomName || "—"}
                         </td>
+                        <td className="p-4">{l.teacherName || "—"}</td>
                         <td className="p-4">
                           <span
-                            className={`text-xs ${l.status === "OPEN" ? "text-emerald-700" : !l.status && l.date < schoolToday() ? "text-amber-800" : "text-slate-500"}`}
+                            className={`text-xs ${l.status === "OPEN" ? "text-emerald-700" : !l.status && l.date < today ? "text-amber-800" : "text-slate-500"}`}
                           >
                             {l.status === "OPEN"
                               ? "Đang điểm danh"
                               : l.status === "CLOSED"
                                 ? "Đã chốt"
-                                : l.date < schoolToday()
+                                : l.date < today
                                   ? "Đã qua · Chưa mở phiên"
                                   : "Chưa mở phiên"}
                           </span>
@@ -443,7 +520,11 @@ export default function AcademicClassDetailPage() {
                             <Button variant="outline" onClick={() => selectSession(l.sessionId!)}>
                               Xem kết quả
                             </Button>
-                          ) : l.date === schoolToday() && !locked ? (
+                          ) : l.date === today && hasEnded(l) ? (
+                            <span className="text-xs text-slate-500">Đã hết giờ học</span>
+                          ) : l.date === today && !l.endTime ? (
+                            <span className="text-xs text-slate-500">Chưa có khung giờ</span>
+                          ) : l.date === today && !locked ? (
                             <Button
                               variant="outline"
                               disabled={open.isPending}
@@ -451,9 +532,9 @@ export default function AcademicClassDetailPage() {
                             >
                               Mở điểm danh
                             </Button>
-                          ) : l.date < schoolToday() ? (
+                          ) : l.date < today ? (
                             <Button variant="outline" onClick={() => setReconciling(l)}>
-                              Lập biên bản
+                              Điểm danh bổ sung
                             </Button>
                           ) : (
                             <span className="text-xs text-slate-400">Theo lịch học</span>
@@ -499,7 +580,6 @@ export default function AcademicClassDetailPage() {
           )}
         </section>
       )}
-      {editing && <AcademicClassForm item={cc} onClose={() => setEditing(false)} />}
       {reconciling && (
         <AcademicReconcile
           classId={id}

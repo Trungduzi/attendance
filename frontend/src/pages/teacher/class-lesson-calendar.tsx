@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, MapPin, QrCode } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { calendarDateKey, formatSchoolDate, schoolToday } from "./teacher-data";
+import { calendarDateKey, formatSchoolDate, useLessonClock } from "./teacher-data";
 import type { TeacherSchedule } from "./teacher-data";
 import { SessionBadge } from "./teacher-ui";
 
@@ -14,7 +14,7 @@ interface Props {
 }
 
 export function ClassLessonCalendar({ lessons, creating, creatingId, onCreate }: Props) {
-  const today = schoolToday();
+  const { today, hasEnded } = useLessonClock(lessons);
   const dates = lessons.map((lesson) => lesson.date).filter(Boolean).sort();
   const initial = dates.includes(today) ? today : [...dates].reverse().find((date) => date < today) ?? dates[0] ?? today;
   const [selectedDate, setSelectedDate] = useState(initial);
@@ -72,9 +72,28 @@ export function ClassLessonCalendar({ lessons, creating, creatingId, onCreate }:
       <section className="min-w-0 divide-y" aria-labelledby="class-selected-day">
         <div className="flex items-center gap-3 px-4 py-4 sm:px-5"><CalendarDays aria-hidden="true" className="size-5 shrink-0 text-primary" /><div><h3 id="class-selected-day" className="font-bold">{selectedDate === today ? "Buổi học hôm nay" : `Buổi học ngày ${formatSchoolDate(selectedDate)}`}</h3><p className="text-sm text-slate-600">{formatSchoolDate(selectedDate)} · Giờ Việt Nam</p></div></div>
         {selected.length === 0 ? <div className="px-4 py-8 text-center"><p className="font-semibold">Không có buổi học trong ngày này</p><p className="mt-1 text-sm text-slate-600">Chọn ngày có dấu chấm trên lịch để xem buổi học.</p></div> : selected.map((lesson) => <article key={lesson.id} className="px-4 py-4 sm:px-5">
-          <div className="flex flex-wrap items-center justify-between gap-3"><h4 className="font-bold text-brand-800">Tiết {lesson.startTiet}–{lesson.endTiet}</h4>{lesson.sessionStatus === "OPEN" && !lesson.attendanceAllowed ? <span className="rounded-sm bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">Hết thời gian · Chưa kết thúc</span> : lesson.sessionStatus ? <SessionBadge status={lesson.sessionStatus} /> : <span className="text-xs text-slate-500">Chưa có phiên điểm danh</span>}</div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><h4 className="font-bold text-brand-800">Tiết {lesson.startTiet}–{lesson.endTiet}</h4>{lesson.sessionStatus === "OPEN" && !lesson.attendanceAllowed ? <span className="rounded-sm bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">Tạm ngừng nhận điểm danh</span> : lesson.sessionStatus ? <SessionBadge status={lesson.sessionStatus} /> : <span className="text-xs text-slate-500">Chưa có phiên điểm danh</span>}</div>
           <p className="mt-3 text-sm text-slate-600">{lesson.startTime && lesson.endTime ? `${lesson.startTime.slice(0, 5)}–${lesson.endTime.slice(0, 5)} · ` : ""}<MapPin aria-hidden="true" className="inline h-4 w-4" /> {lesson.roomName || "Chưa có phòng"}</p>
-          <div className="mt-5 border-t pt-4">{lesson.sessionId ? <Button asChild variant="outline" className="min-h-11 w-full"><Link to={lesson.sessionStatus === "CLOSED" ? `/teacher/reports?sessionId=${lesson.sessionId}` : `/teacher/session/${lesson.sessionId}`}><ClipboardList aria-hidden="true" />{lesson.sessionStatus === "CLOSED" ? "Xem kết quả" : "Xem phiên"}</Link></Button> : lesson.date === today ? <><Button className="min-h-11 w-full" disabled={creating || !lesson.canManualOpen} onClick={() => onCreate(lesson.id)}><QrCode aria-hidden="true" />{creating && creatingId === lesson.id ? "Đang mở…" : "Mở điểm danh"}</Button>{!lesson.canManualOpen && <p className="mt-2 text-xs text-slate-500">Hệ thống tự mở trước giờ học 30 phút; mở sớm cần được quản trị viên cho phép.</p>}</> : <p className="text-sm text-slate-500">{lesson.date < today ? "Buổi này chưa có kết quả điểm danh." : "Hệ thống tự mở trước giờ học 30 phút."}</p>}</div>
+          <div className="mt-5 border-t pt-4">
+            {lesson.sessionId ? (
+              <Button asChild variant="outline" className="min-h-11 w-full">
+                <Link to={lesson.sessionStatus === "CLOSED" ? `/teacher/reports?sessionId=${lesson.sessionId}` : `/teacher/session/${lesson.sessionId}`}>
+                  <ClipboardList aria-hidden="true" />{lesson.sessionStatus === "CLOSED" ? "Xem kết quả" : "Xem phiên"}
+                </Link>
+              </Button>
+            ) : lesson.date === today && hasEnded(lesson) ? (
+              <p className="text-sm text-slate-500">Đã hết giờ học</p>
+            ) : lesson.date === today ? (
+              <>
+                <Button className="min-h-11 w-full" disabled={creating || !lesson.canManualOpen} onClick={() => onCreate(lesson.id)}>
+                  <QrCode aria-hidden="true" />{creating && creatingId === lesson.id ? "Đang mở…" : "Mở điểm danh"}
+                </Button>
+                {!lesson.canManualOpen && <p className="mt-2 text-xs text-slate-500">Hệ thống tự mở trước giờ học 30 phút. Mở sớm cần được quản trị viên cho phép.</p>}
+              </>
+            ) : (
+              <p className="text-sm text-slate-500">{lesson.date < today ? "Buổi này chưa có kết quả điểm danh." : "Hệ thống tự mở trước giờ học 30 phút."}</p>
+            )}
+          </div>
         </article>)}
       </section>
     </div>

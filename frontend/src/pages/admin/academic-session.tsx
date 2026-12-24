@@ -87,7 +87,7 @@ export function AcademicSession({ id, locked }: { id: string; locked: boolean })
       </section>
       <AttendanceStats records={records} closed={session.status === "CLOSED"} />
       <AttendanceTable records={records} closed={session.status === "CLOSED"} />
-      {action && (
+      {action && (action === "close" ? session.status === "OPEN" : session.canReopen && !locked) && (
         <Dialog
           open
           onOpenChange={(open) => {
