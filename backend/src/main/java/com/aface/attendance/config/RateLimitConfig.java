@@ -23,5 +23,5 @@ public class RateLimitConfig {
         if (q.size() >= LIMIT) return false;
         q.addLast(now);
         return true;
-    }
+    }   
 }

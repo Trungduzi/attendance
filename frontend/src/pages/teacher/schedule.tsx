@@ -1,3 +1,4 @@
+import { NextLesson } from "@/components/common/next-lesson";
 import { useMemo, useState } from "react";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -95,6 +96,7 @@ export default function TeacherSchedulePage() {
           loading={schedules.isPending || schedules.isError}
           ariaLabel="Tổng quan giảng dạy"
         />
+        {!schedules.isError && schedules.data && <NextLesson items={schedules.data} teacher />}
       </div>
       {schedules.isError && <ErrorNotice error={schedules.error} retry={() => void schedules.refetch()} />}
       {create.isError && <ErrorNotice error={create.error} />}

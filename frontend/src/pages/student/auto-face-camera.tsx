@@ -9,17 +9,24 @@ interface Props {
   cameraRef: RefObject<Webcam | null>;
   enabled: boolean;
   submitting: boolean;
+  ticket: string;
+  failed: boolean;
+  blockedReason: string;
   onVideo: (video: Blob) => void;
 }
 
+const WINDOW_SECONDS = 20;
 const RECORDING_MS = 2400;
 const MAX_VIDEO_BYTES = 6_000_000;
 
-export function AutoFaceCamera({ cameraRef, enabled, submitting, onVideo }: Props) {
+export function AutoFaceCamera({ cameraRef, enabled, submitting, ticket, failed, blockedReason, onVideo }: Props) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<"loading" | "ready" | "error" | "unsupported">("loading");
   const [visible, setVisible] = useState(() => !document.hidden);
   const [recordedMs, setRecordedMs] = useState(0);
+  const [clock, setClock] = useState({ ticket, seconds: WINDOW_SECONDS });
+  const remaining = clock.ticket === ticket ? clock.seconds : WINDOW_SECONDS;
+  const expired = remaining === 0;
   const sent = useRef(false);
   const activeStream = useRef<MediaStream | null>(null);
   const [hint, setHint] = useState("Đang mở camera…");
@@ -36,8 +43,26 @@ export function AutoFaceCamera({ cameraRef, enabled, submitting, onVideo }: Prop
     return () => document.removeEventListener("visibilitychange", visibilityChanged);
   }, []);
 
+  // A new ticket allows a new recording, never a replay of the previous blob.
   useEffect(() => {
-    if (state !== "ready" || !enabled || submitting || !visible || sent.current) return;
+    sent.current = false;
+  }, [ticket, attempt]);
+
+  // Limit camera time independently of the request timeout. A slow response
+  // still counts, but the preview must not stay open while waiting indefinitely.
+  useEffect(() => {
+    if (state !== "ready" || !enabled || !visible || expired) return;
+    const end = Date.now() + WINDOW_SECONDS * 1000;
+    const id = window.setInterval(() => {
+      const seconds = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      if (seconds === 0) setState("loading");
+      setClock(previous => previous.ticket === ticket && previous.seconds === seconds ? previous : { ticket, seconds });
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [ticket, state, enabled, visible, expired, attempt]);
+
+  useEffect(() => {
+    if (state !== "ready" || !enabled || submitting || failed || expired || !visible || sent.current) return;
     let cancelled = false;
     let timer = 0;
     let recordingTimer = 0;
@@ -63,7 +88,7 @@ export function AutoFaceCamera({ cameraRef, enabled, submitting, onVideo }: Prop
       discardRecording();
       if (!cancelled) { setHint(message); setState("error"); setRecordedMs(0); }
     };
-    const timeout = window.setTimeout(() => fail("Chưa thu được hình rõ. Hãy kiểm tra ánh sáng, lau camera rồi thử lại."), 45000);
+
     const reset = (message: string) => {
       discardRecording();
       stable = 0; previousCenter = undefined;
@@ -97,7 +122,10 @@ export function AutoFaceCamera({ cameraRef, enabled, submitting, onVideo }: Prop
           if (!stream?.getVideoTracks().some((track) => track.readyState === "live")) {
             fail("Camera đã ngắt kết nối. Vui lòng mở lại camera."); return;
           }
-          const current = new MediaRecorder(new MediaStream(stream.getVideoTracks()), { mimeType, videoBitsPerSecond: 1_000_000 });
+          if (stream.getAudioTracks().length) {
+            fail("Camera phải tắt âm thanh trước khi quét."); return;
+          }
+          const current = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 1_000_000 });
           recorder = current;
           const chunks: Blob[] = [];
           let bytes = 0;
@@ -109,11 +137,15 @@ export function AutoFaceCamera({ cameraRef, enabled, submitting, onVideo }: Prop
           };
           current.onerror = () => fail("Không thu được video từ camera. Vui lòng mở lại camera.");
           current.onstop = () => {
-            if (cancelled || recorder !== current || !finishing || document.hidden) return;
+            if (cancelled || recorder !== current || document.hidden) return;
+            if (!finishing) {
+              reset("Video bị gián đoạn. Giữ mặt trong khung để quét lại.");
+              return;
+            }
             const blob = new Blob(chunks, { type: current.mimeType || mimeType });
             if (!blob.size || blob.size > MAX_VIDEO_BYTES) { fail("Không thu được video hợp lệ. Vui lòng thử lại."); return; }
             sent.current = true;
-            window.clearTimeout(timeout); window.clearTimeout(timer);
+            window.clearTimeout(timer);
             setRecordedMs(RECORDING_MS);
             setHint("Đã thu xong video. Đang gửi xác thực…");
             callback.current(blob);
@@ -126,7 +158,7 @@ export function AutoFaceCamera({ cameraRef, enabled, submitting, onVideo }: Prop
               reset("Giữ khuôn mặt ổn định để hệ thống quét lại."); return;
             }
             finishing = true;
-            current.stop();
+            if (current.state !== "inactive") current.stop();
           }, RECORDING_MS);
         };
         const scan = () => {
@@ -142,7 +174,7 @@ export function AutoFaceCamera({ cameraRef, enabled, submitting, onVideo }: Prop
             lastVideoUpdate = now;
             const faces = detector.detectForVideo(video, now).faceLandmarks;
             if (faces.length !== 1) {
-              reset(faces.length > 1 ? "Chỉ để một khuôn mặt trong khung." : "Đưa khuôn mặt vào khung hình.");
+              reset(faces.length > 1 ? "Chỉ để một khuôn mặt trong khung." : "Đưa mặt vào giữa khung và kiểm tra ánh sáng.");
             } else {
               const points = faces[0];
               const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
@@ -171,29 +203,46 @@ export function AutoFaceCamera({ cameraRef, enabled, submitting, onVideo }: Prop
       }
     };
     void run();
-    return () => { cancelled = true; discardRecording(); window.clearTimeout(timer); window.clearTimeout(timeout); detector?.close(); detector = undefined; };
-  }, [state, enabled, submitting, visible, cameraRef, attempt]);
+    return () => { cancelled = true; discardRecording(); window.clearTimeout(timer); detector?.close(); detector = undefined; };
+  }, [state, enabled, submitting, failed, expired, visible, cameraRef, attempt, ticket]);
 
-  const cameraActive = enabled && visible && !submitting && state !== "error" && state !== "unsupported";
+  const cameraActive = enabled && visible && !expired && state !== "error" && state !== "unsupported";
   useEffect(() => {
     if (!cameraActive) activeStream.current?.getTracks().forEach((track) => track.stop());
     return () => { activeStream.current?.getTracks().forEach((track) => track.stop()); activeStream.current = null; };
   }, [cameraActive]);
-  const message = submitting ? "Đang xác thực và ghi nhận điểm danh…" : !visible ? "Đã tạm dừng camera. Quay lại trang để tiếp tục." : !enabled ? "Hoàn tất vị trí và hồ sơ khuôn mặt để bắt đầu quét." : hint;
+  const message = submitting ? "Đang xác thực video. Không cần giữ nguyên tư thế."
+    : !visible ? "Đã tạm dừng camera. Quay lại trang để tiếp tục."
+    : !enabled ? blockedReason
+    : failed ? "Chọn Quét lại để ghi một video mới."
+    : expired ? "Hết 20 giây. Chưa gửi video. Bạn có thể mở lại camera."
+    : hint;
+  const retryCamera = () => {
+    setClock({ ticket, seconds: WINDOW_SECONDS });
+    setState("loading");
+    setHint("Đang mở camera…");
+    setAttempt(value => value + 1);
+  };
   return <div className="space-y-3" aria-busy={submitting}>
     <div className="student-camera student-face-camera">
       {cameraActive && <Webcam key={attempt} ref={cameraRef} audio={false} mirrored screenshotFormat="image/jpeg" screenshotQuality={0.8}
         videoConstraints={{ facingMode: "user", width: { ideal: 960, max: 1280 }, height: { ideal: 720, max: 1280 }, frameRate: { ideal: 24, max: 30 } }}
         onUserMedia={(stream) => { if (activeStream.current !== stream) activeStream.current?.getTracks().forEach((track) => track.stop()); activeStream.current = stream; }}
-        onLoadedData={() => setState("ready")} onUserMediaError={() => { setState("error"); setHint("Không mở được camera. Hãy cấp quyền camera rồi thử lại."); }} />}
-      {cameraActive && state === "ready" ? <span className="student-camera-guide" aria-hidden="true" /> : <div className="student-camera-message">{submitting ? <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" size={28} /> : state === "error" ? <CameraOff aria-hidden="true" size={28} /> : <ScanFace aria-hidden="true" size={28} />}<p>{message}</p></div>}
+        onLoadedData={() => { setClock({ ticket, seconds: WINDOW_SECONDS }); setState("ready"); }} onUserMediaError={() => { setState("error"); setHint("Không mở được camera. Hãy cấp quyền camera rồi thử lại."); }} />}
+      {cameraActive && state === "ready" ? <>
+        {!submitting && !failed && <span className="student-camera-guide" aria-hidden="true" />}
+        <span className="absolute right-3 top-3 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold tabular-nums text-white" role="timer">Camera · {remaining}s</span>
+        <span className="absolute inset-x-3 bottom-3 rounded-xl bg-black/75 px-3 py-2 text-center text-sm text-white">{message}</span>
+      </> : <div className="student-camera-message">{submitting ? <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" size={28} /> : state === "error" ? <CameraOff aria-hidden="true" size={28} /> : <ScanFace aria-hidden="true" size={28} />}<p>{message}</p></div>}
     </div>
     <div className="flex items-start justify-between gap-3">
       <p role={state === "error" ? "alert" : "status"} className="text-sm leading-6 text-muted-foreground">{message}</p>
-      {cameraActive && state === "ready" && <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs font-semibold tabular-nums" aria-hidden="true">{Math.min(2.4, recordedMs / 1000).toFixed(1)} / 2,4 giây</span>}
+      {cameraActive && state === "ready" && !submitting && !failed && <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs font-semibold tabular-nums" aria-hidden="true">{Math.min(2.4, recordedMs / 1000).toFixed(1)} / 2,4 giây</span>}
     </div>
-    {cameraActive && state === "ready" && <progress aria-label="Tiến trình thu video khuôn mặt" max={RECORDING_MS} value={recordedMs} className="student-scan-progress" />}
+    {cameraActive && state === "ready" && !submitting && !failed && <progress aria-label="Tiến trình thu video khuôn mặt" max={RECORDING_MS} value={recordedMs} className="student-scan-progress" />}
     <p className="text-xs leading-5 text-muted-foreground">Chỉ ghi video ngắn để xác thực, không ghi âm. Trường hợp cần kiểm tra thêm sẽ gửi giảng viên duyệt.</p>
-    {state === "error" && visible && <Button variant="outline" className="min-h-11" onClick={() => { sent.current = false; setRecordedMs(0); setState("loading"); setHint("Đang mở camera…"); setAttempt((value) => value + 1); }}><RefreshCw aria-hidden="true" />Thử mở lại</Button>}
+    {(state === "error" || expired) && enabled && visible && !submitting && !failed && (
+      <Button variant="outline" className="min-h-11" onClick={retryCamera}><RefreshCw aria-hidden="true" />Mở lại camera</Button>
+    )}
   </div>;
 }

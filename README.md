@@ -115,6 +115,28 @@ tới backend `127.0.0.1:8080`. Vì vậy dùng `localhost:3000` hoặc `127.0.0
 `frontend/.env.example` thành `frontend/.env.local`, sửa `API_PROXY_TARGET` rồi
 khởi động lại Vite. File `.env` ở gốc vẫn dùng cho Docker Compose.
 
+### Frontend trên Vercel
+
+Đặt **Root Directory** của project Vercel là `frontend`, **Framework Preset** là
+Vite, **Build Command** là `npm run build` và **Output Directory** là `dist`.
+Nếu repository trên Vercel chỉ chứa nội dung thư mục frontend thì để Root Directory
+ở gốc repository đó.
+
+File `frontend/vercel.json` đưa các đường dẫn giao diện `/login`, `/student`,
+`/teacher`, `/admin` và các trang con về `index.html` để React Router xử lý.
+Thiếu cấu hình này, chuyển trang trong ứng dụng vẫn hoạt động nhưng mở trực tiếp
+hoặc tải lại `/student/attendance-history` sẽ gặp `404 NOT_FOUND` của Vercel.
+File `frontend/nginx.conf` chỉ áp dụng khi chạy container Nginx, không được Vercel đọc.
+
+Sau khi đưa cấu hình vào nhánh đang triển khai, tạo deployment mới có commit đó.
+Reload một deployment cũ không áp dụng cấu hình vừa sửa. Giữ nguyên cấu hình API
+đang hoạt động; các rewrite giao diện không xử lý `/api`, `/ws` hoặc `/assets`.
+Kiểm tra bằng cách mở trực tiếp `/login`, `/student/attendance-history` và
+`/teacher/attendance-history`, rồi tải lại trang. Khi chưa đăng nhập, ứng dụng sẽ
+chuyển về trang đăng nhập thay vì hiện 404 của hosting.
+
+Tham khảo: [Vercel – Vite SPA deep linking](https://vercel.com/docs/frameworks/frontend/vite#using-vite-to-make-spas).
+
 ## 5. Thứ tự khởi động & Healthcheck
 
 `docker-compose.yml` đã cấu hình:

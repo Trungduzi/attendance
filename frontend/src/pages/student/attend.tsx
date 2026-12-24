@@ -69,7 +69,7 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
     retry: false
   });
   const [submittedForReview, setSubmittedForReview] = useState(false);
-  const pendingReview = submittedForReview;
+  const pendingReview = submittedForReview && canAttempt && !reviews.data?.some(item => item.status !== "PENDING");
   const latestDecision = reviews.data?.find((item) => item.status !== "PENDING");
   useEffect(() => {
     if (reviews.data?.some((item) => item.status !== "PENDING")) void queryClient.invalidateQueries({ queryKey: ["student", userId, "schedules"] });
@@ -114,18 +114,22 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
   }, [getPosition, scheduleId, canAttempt]);
 
   useEffect(() => {
-    if (!qrToken || qrExpiresAt == null || loading) return;
+    if (!qrToken || qrExpiresAt == null || loading || checkingQr || attendanceError) return;
     const timeout = window.setTimeout(() => {
       setQrToken(""); setQrExpiresAt(null);
       setQrError("Phiên quét đã hết hạn. Vui lòng quét mã mới của giảng viên.");
     }, Math.max(0, qrExpiresAt - Date.now()));
     return () => window.clearTimeout(timeout);
-  }, [qrToken, qrExpiresAt, loading]);
+  }, [qrToken, qrExpiresAt, loading, checkingQr, attendanceError]);
 
-  const validateQr = async (raw: string) => {
+  const validateQr = async (raw: string, retry = false) => {
     if (qrRequest.current || submittingRef.current || !canAttempt || pendingReview) return;
     const code = raw.trim();
-    setScanningQr(false); setQrToken(""); setQrExpiresAt(null); setQrError(""); setAttendanceError("");
+    setScanningQr(false);
+    setQrError("");
+    if (!retry) {
+      setQrToken(""); setQrExpiresAt(null); setAttendanceError("");
+    }
     if (!code) { setQrError("Vui lòng quét hoặc nhập mã điểm danh."); return; }
     if (code.length > 4096) { setQrError("Mã điểm danh không hợp lệ. Vui lòng quét mã của giảng viên."); return; }
     const controller = new AbortController();
@@ -136,8 +140,21 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
       if (controller.signal.aborted || !mounted.current) return;
       const expiresAt = Date.parse(response.data.expiresAt);
       if (typeof response.data.scanTicket !== "string" || !response.data.scanTicket.trim() || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) throw new Error("Phiên quét đã hết hạn. Vui lòng quét lại.");
+      if (retry && response.data.scanTicket === qrToken)
+        throw new Error("Không lấy được lượt quét mới. Vui lòng quét lại mã QR.");
+      setAttendanceError("");
       setQrInput(code); setQrExpiresAt(expiresAt); setQrToken(response.data.scanTicket);
-    } catch (e) { if (!controller.signal.aborted && mounted.current) setQrError(e instanceof Error ? e.message : "Không kiểm tra được mã điểm danh. Vui lòng thử lại."); }
+    } catch (e) {
+      if (!controller.signal.aborted && mounted.current) {
+        const message = e instanceof Error ? e.message : "Không kiểm tra được mã điểm danh. Vui lòng thử lại.";
+        setQrError(message);
+        if (retry) {
+          setQrToken(""); setQrExpiresAt(null); setQrInput("");
+          setAttendanceError("");
+          window.requestAnimationFrame(() => document.getElementById("attendance-code")?.scrollIntoView({block:"center"}));
+        }
+      }
+    }
     finally { if (qrRequest.current === controller) qrRequest.current = null; if (mounted.current) setCheckingQr(false); }
   };
 
@@ -211,9 +228,12 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
       if (!mounted.current) return;
       const err = e as { response?: { data?: { message?: string; msg?: string } }; message?: string };
       const msg = err?.response?.data?.message || err?.response?.data?.msg || err?.message || "Điểm danh thất bại";
-      toast.error(msg);
-      setAttendanceError(msg);
-      setQrToken(""); setQrExpiresAt(null); setQrError("Vui lòng quét lại mã QR để thử lại.");
+      // The server consumes each ticket before checking the video. Pause capture
+      // until the student explicitly requests a new ticket with the current QR.
+      setAttendanceError(/Network Error|timeout|ECONN/i.test(msg)
+        ? "Mất kết nối hoặc máy chủ phản hồi chậm. Kiểm tra mạng và kết quả trên lịch học trước khi thử lại."
+        : msg);
+      setQrExpiresAt(null);
       void queryClient.invalidateQueries({ queryKey: ["student", userId, "schedules"] });
     } finally {
       submittingRef.current = false;
@@ -315,8 +335,15 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
     );
   const completed = selected.attendanceStatus === "PRESENT" || selected.attendanceStatus === "LATE";
   const showForm = canAttempt && !pendingReview;
+  const blockedReason = gpsLoading ? "Đang lấy vị trí…"
+    : !position ? "Cho phép truy cập vị trí rồi bấm Lấy vị trí ở bước 2."
+    : position.isMock ? "Hãy tắt vị trí giả và lấy lại vị trí ở bước 2."
+    : inside === false ? "Bạn đang ngoài phạm vi lớp học. Đến gần phòng rồi lấy lại vị trí."
+    : faceReady === false ? "Chưa có ảnh hồ sơ. Kiểm tra khuôn mặt trước khi quét."
+    : faceReady == null ? (faceStatus.isError ? "Không tải được hồ sơ. Bấm Thử tải lại hồ sơ." : "Đang kiểm tra hồ sơ khuôn mặt…")
+    : "";
   const requirements = [
-    { name: "Mã điểm danh", value: qrToken ? "Đã xác nhận" : "Chưa xác nhận", ready: Boolean(qrToken) },
+    { name: "Mã điểm danh", value: attendanceError ? "Cần quét lại" : qrToken ? "Đã xác nhận" : "Chưa xác nhận", ready: Boolean(qrToken && !attendanceError) },
     {
       name: "Vị trí",
       value: gpsLoading
@@ -419,12 +446,12 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
           ))}
         {reviews.isError && <div role="alert" className="student-form-inset border-b text-sm text-rose-700">Chưa tải được trạng thái giảng viên duyệt. <Button variant="outline" size="sm" onClick={() => void reviews.refetch()}>Thử lại</Button></div>}
         {!pendingReview && latestDecision && <div role="status" className="student-form-inset space-y-1 border-b bg-muted/30 text-sm"><p className="font-semibold">Giảng viên đã kiểm tra yêu cầu</p><p>{latestDecision.decisionReason || "Kết quả đã được cập nhật vào buổi học."}</p></div>}
-        {pendingReview ? <div role="status" className="student-form-inset space-y-3 bg-amber-50 text-amber-950"><h2 className="flex items-center gap-2 font-semibold"><Clock3 aria-hidden="true" />Đang chờ giảng viên kiểm tra</h2><p className="text-sm">Video đã được gửi. AI chưa đủ chắc chắn để tự ghi nhận có mặt; giảng viên sẽ kiểm tra ảnh và cập nhật kết quả. Anh/chị không cần quét lại lúc này.</p><Button variant="outline" onClick={() => { void reviews.refetch(); void schedules.refetch(); }}>Kiểm tra kết quả</Button></div> : showForm ? (
+        {pendingReview ? <div role="status" className="student-form-inset space-y-3 bg-amber-50 text-amber-950"><h2 className="flex items-center gap-2 font-semibold"><Clock3 aria-hidden="true" />Đang chờ giảng viên kiểm tra</h2><p className="text-sm">Video đã được gửi. AI chưa đủ chắc chắn để tự ghi nhận có mặt; giảng viên sẽ kiểm tra ảnh và cập nhật kết quả. Bạn có thể tự quét lại trong thời gian buổi điểm danh còn mở.</p><Button variant="outline" onClick={() => { void reviews.refetch(); void schedules.refetch(); }}>Kiểm tra kết quả</Button> <Button onClick={() => setSubmittedForReview(false)}>Quét lại</Button></div> : showForm ? (
           <div className="workspace-columns student-form-sheet">
             <div className="min-w-0 divide-y bg-card">
               <section className="student-form-inset">
                 <StepTitle number={1} title="Quét mã điểm danh" />
-                {qrToken ? <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span className="flex items-center gap-2 font-semibold"><CheckCircle2 aria-hidden="true" size={18} />Mã hợp lệ cho buổi học này</span><Button variant="outline" size="sm" disabled={loading} onClick={() => { setQrToken(""); setQrExpiresAt(null); setQrInput(""); }}>Quét mã khác</Button></div> : <>
+                {qrToken ? <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span className="flex items-center gap-2 font-semibold"><CheckCircle2 aria-hidden="true" size={18} />{attendanceError ? "Cần xác nhận lại mã trước lượt tiếp theo" : "Mã hợp lệ cho buổi học này"}</span><Button variant="outline" size="sm" disabled={loading || checkingQr} onClick={() => { setAttendanceError(""); setQrToken(""); setQrExpiresAt(null); setQrInput(""); }}>Quét mã khác</Button></div> : <>
                   <p className="mt-3 text-sm text-muted-foreground">Quét mã QR trên màn hình của giảng viên để mở bước xác thực khuôn mặt.</p>
                   {!scanningQr && <Button className="mt-3 min-h-11" disabled={checkingQr} onClick={() => { setQrError(""); setScanningQr(true); }}><QrCode aria-hidden="true" />Quét mã QR</Button>}
                   {scanningQr && <QrScanner onClose={() => setScanningQr(false)} onScan={(code) => { void validateQr(code); }} />}
@@ -478,10 +505,26 @@ function AttendanceForSchedule({ scheduleId }: { scheduleId: string }) {
               <section ref={scanSectionRef} tabIndex={-1} aria-label="Quét khuôn mặt" className="student-form-inset scroll-mt-20">
                 <StepTitle number={3} title="Quét khuôn mặt" />
                 <p className="mb-4 mt-3 text-sm leading-6 text-muted-foreground">
-                  Nhìn thẳng vào camera và giữ khuôn mặt trong khung. Hệ thống sẽ tự quét và gửi điểm danh.
+                  Bạn có 20 giây để căn mặt. Nhìn thẳng, tránh ngược sáng. Khi mặt ổn định, hệ thống tự ghi 2,4 giây video và gửi xác thực.
                 </p>
-                {attendanceError && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><p className="font-semibold">Chưa ghi nhận điểm danh</p><p className="mt-1">{attendanceError}</p><p className="mt-2">Kiểm tra lại điều kiện bên trên, sau đó quét mã QR để thử lại. Nếu vẫn gặp lỗi, liên hệ giảng viên để kiểm tra.</p></div>}
-                {qrToken ? <AutoFaceCamera key={qrToken} cameraRef={webcamRef} enabled={Boolean(!gpsLoading && position && !position.isMock && inside !== false && faceReady === true && canAttempt)} submitting={loading} onVideo={(video) => void handleAttend(video)} /> : <p className="rounded-lg border border-dashed bg-slate-50 p-4 text-sm text-muted-foreground">Quét hoặc xác nhận mã điểm danh trước để mở camera khuôn mặt.</p>}
+                {qrToken ? <>
+                  {attendanceError && (
+                    <div className="mb-3 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                      <div role="alert">
+                        <p className="font-semibold">Chưa xác nhận được điểm danh</p>
+                        <p className="mt-1">{attendanceError}</p>
+                      </div>
+                      <p>Bấm Quét lại để xác nhận mã và quay video mới. Nếu mã đã đổi, hãy quét mã QR mới ở bước 1.</p>
+                      <Button disabled={checkingQr || loading || !!blockedReason} onClick={() => void validateQr(qrInput, true)}>
+                        <RefreshCw aria-hidden="true" />{checkingQr ? "Đang kiểm tra mã…" : "Quét lại"}
+                      </Button>
+                    </div>
+                  )}
+                  <AutoFaceCamera cameraRef={webcamRef} ticket={qrToken}
+                    enabled={!blockedReason && canAttempt} blockedReason={blockedReason}
+                    submitting={loading} failed={Boolean(attendanceError)}
+                    onVideo={(video) => void handleAttend(video)} />
+                </> : <p className="rounded-lg border border-dashed bg-slate-50 p-4 text-sm text-muted-foreground">Quét hoặc xác nhận mã điểm danh trước để mở camera khuôn mặt.</p>}
               </section>
             </div>
             <aside className="min-w-0 bg-slate-50">

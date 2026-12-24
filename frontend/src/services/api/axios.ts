@@ -29,7 +29,7 @@ axiosInstance.interceptors.response.use(
     const original = (error.config ?? error.cause?.config) as
       (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
     const status = (error as { status?: number }).status ?? error.response?.status;
-    const isAuthUrl = original?.url?.includes("/auth/");
+    const isAuthUrl = original?.url?.includes("/auth/") && original.url !== "/auth/change-password";
     if (status === 401 && original && !original._retry && !isAuthUrl) {
       original._retry = true;
       try {

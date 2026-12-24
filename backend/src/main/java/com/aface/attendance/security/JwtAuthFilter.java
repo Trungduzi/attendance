@@ -37,7 +37,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 UUID userId = tokenProvider.getUserIdFromToken(token);
                 String role = tokenProvider.getRoleFromToken(token);
                 Optional<User> userOpt = userRepository.findById(userId);
-                if (role != null && userOpt.filter(user -> Boolean.TRUE.equals(user.getEnabled())).isPresent()) {
+                if (role != null && userOpt.filter(user -> Boolean.TRUE.equals(user.getEnabled())
+                        && tokenProvider.matchesVersion(token, user.getPasswordVersion())).isPresent()) {
                     User user = userOpt.get();
                     UsernamePasswordAuthenticationToken auth =
                             new UsernamePasswordAuthenticationToken(

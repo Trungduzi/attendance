@@ -41,6 +41,7 @@ public class SecurityConfig {
                             "{\"status\":401,\"message\":\"Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.\"}");
                 }))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/auth/change-password").hasAnyRole("TEACHER", "STUDENT")
                         .requestMatchers("/api/auth/**", "/api/health", "/v3/api-docs/**", "/swagger-ui/**",
                                 "/swagger-ui.html")
                         .permitAll()
