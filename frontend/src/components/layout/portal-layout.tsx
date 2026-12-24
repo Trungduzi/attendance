@@ -22,6 +22,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { AFaceBrand } from "@/components/common/aface-brand";
 
+import { ChangePassword } from "./change-password";
 import { WorkspaceSearch } from "./workspace-search";
 
 interface PortalLayoutProps {
@@ -174,7 +175,7 @@ export function PortalLayout({ children, nav, portalLabel, roleLabel }: PortalLa
         ))}
       </nav>
       <div
-        className={`flex shrink-0 items-center border-t border-white/10 py-3 ${compact ? "justify-center" : "gap-3 px-4"}`}
+        className={`flex shrink-0 items-center border-t border-white/10 py-3 ${compact ? "flex-col justify-center" : "gap-1 px-2"}`}
       >
         {!compact && (
           <>
@@ -190,6 +191,7 @@ export function PortalLayout({ children, nav, portalLabel, roleLabel }: PortalLa
             </div>
           </>
         )}
+        {(user?.role === "TEACHER" || user?.role === "STUDENT") && <ChangePassword />}
         <button
           type="button"
           onClick={handleLogout}

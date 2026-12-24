@@ -26,11 +26,12 @@ public class JwtTokenProvider {
         this.refreshExpirationMs = refreshExpirationMs;
     }
 
-    public String generateAccessToken(UUID userId, String username, String role) {
+    public String generateAccessToken(UUID userId, String username, String role, int version) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expirationMs);
         return Jwts.builder()
                 .subject(userId.toString())
+                .claim("pv", version)
                 .claim("username", username)
                 .claim("role", role)
                 .issuedAt(now)
@@ -39,11 +40,12 @@ public class JwtTokenProvider {
                 .compact();
     }
 
-    public String generateRefreshToken(UUID userId) {
+    public String generateRefreshToken(UUID userId, int version) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + refreshExpirationMs);
         return Jwts.builder()
                 .subject(userId.toString())
+                .claim("pv", version)
                 .claim("type", "refresh")
                 .issuedAt(now)
                 .expiration(expiry)
@@ -54,6 +56,11 @@ public class JwtTokenProvider {
     public UUID getUserIdFromToken(String token) {
         Claims claims = parse(token);
         return UUID.fromString(claims.getSubject());
+    }
+
+    public boolean matchesVersion(String token, int version) {
+        Integer issued = parse(token).get("pv", Integer.class);
+        return (issued == null ? 0 : issued) == version;
     }
 
     public String getRoleFromToken(String token) {

@@ -77,6 +77,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     Principal principal;
                     if (userOpt.isPresent()) {
                         var user = userOpt.get();
+                        if (role == null || !Boolean.TRUE.equals(user.getEnabled())
+                                || !tokenProvider.matchesVersion(token, user.getPasswordVersion())) return false;
                         var auth = new UsernamePasswordAuthenticationToken(user, null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
                         principal = (Principal) () -> user.getUsername();
                         attributes.put("principal", principal);

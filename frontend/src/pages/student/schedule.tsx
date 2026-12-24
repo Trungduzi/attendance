@@ -1,3 +1,4 @@
+import { NextLesson } from "@/components/common/next-lesson";
 import { useMemo, useState } from "react";
 
 import {
@@ -93,6 +94,7 @@ export default function StudentSchedulePage() {
           }
         />
         <ScheduleSummary metrics={metrics} loading={schedules.isPending || schedules.isError} />
+        {!schedules.isError && schedules.data && <NextLesson items={schedules.data} />}
       </div>
       {schedules.isError && (
         <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">

@@ -16,7 +16,12 @@ public class User {
     private String username;
 
     @Column(name = "password_hash", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private String passwordHash;
+
+    @Column(name = "password_version", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private int passwordVersion;
 
     @Column(nullable = false, length = 20)
     private String role;
