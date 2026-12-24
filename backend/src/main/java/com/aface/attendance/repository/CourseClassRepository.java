@@ -47,7 +47,19 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
             ORDER BY t.start_date DESC NULLS LAST, c.name, cc.code
             """;
 
-    @Query(value = ASSIGNMENT_SELECT + " WHERE cc.teacher_id = :teacherId AND NOT cc.import_rolled_back " + ASSIGNMENT_GROUP_ORDER, nativeQuery = true)
+    @Query(value = """
+            SELECT * FROM (
+            """ + ASSIGNMENT_SELECT + """
+            WHERE cc.teacher_id = :teacherId AND NOT cc.import_rolled_back
+            GROUP BY cc.id, c.name, t.id
+            UNION ALL
+            SELECT cast(cc.id as text), cc.code, c.name, t.name, t.academic_year, 'COMPLETED'
+            FROM course_classes cc JOIN courses c ON c.id = cc.course_id
+            LEFT JOIN academic_terms t ON t.id = cc.term_id
+            WHERE cc.teacher_id IS DISTINCT FROM :teacherId AND NOT cc.import_rolled_back
+              AND EXISTS (SELECT 1 FROM schedules s WHERE s.course_class_id = cc.id AND s.lesson_teacher_id = :teacherId)
+            ) assignments ORDER BY "academicYear" DESC NULLS LAST, "courseName", code
+            """, nativeQuery = true)
     List<Map<String, Object>> teacherAssignments(UUID teacherId, java.time.LocalDate today);
 
     @Query(value = ASSIGNMENT_SELECT + """

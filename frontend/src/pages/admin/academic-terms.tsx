@@ -4,7 +4,7 @@ import { formatSchoolDate } from "@/pages/teacher/teacher-data";
 import { ErrorNotice } from "@/pages/teacher/teacher-ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, LockKeyhole, Plus, UnlockKeyhole } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/common/page-sections";
@@ -25,7 +25,8 @@ import { AcademicEmpty, Field } from "./academic-ui";
 export default function AcademicTermsPage() {
   const terms = useTerms();
   const client = useQueryClient();
-  const [creating, setCreating] = useState(false);
+  const location = useLocation();
+  const [creating, setCreating] = useState(location.state?.createTerm === true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [locking, setLocking] = useState<Term | null>(null);
   const [form, setForm] = useState({ academicYear: "", name: "", startDate: "", endDate: "" });

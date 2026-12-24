@@ -126,7 +126,7 @@ public class AdminDirectoryController {
         var c = university.requireMutableClass(id);
         String teacherCode = value(body, "teacherCode");
         var teacher = teachers.findByCode(teacherCode).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Mã GV: " + teacherCode));
-        c.setTeacherId(teacher.getId()); courseClasses.save(c);
+        university.changeTeacher(c, teacher.getId());
         return ResponseEntity.ok(ApiResponse.success(Map.of("id", c.getId().toString()), "Đã cập nhật giảng viên phụ trách"));
     }
 

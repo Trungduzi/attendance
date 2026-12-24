@@ -1,11 +1,13 @@
 package com.aface.attendance.service;
 
 import com.aface.attendance.entity.LessonTimeSlot;
+import com.aface.attendance.repository.AttendanceSessionRepository;
 import com.aface.attendance.repository.LessonTimeSlotRepository;
 import com.aface.attendance.repository.ScheduleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.util.*;
 
@@ -14,6 +16,7 @@ import java.util.*;
 public class LessonTimeSlotService {
     private final LessonTimeSlotRepository slots;
     private final ScheduleRepository schedules;
+    private final AttendanceSessionRepository sessions;
 
     public record SlotInput(Integer startTiet, Integer endTiet, LocalTime startTime, LocalTime endTime) {}
 
@@ -42,13 +45,29 @@ public class LessonTimeSlotService {
             if (current.getStartTiet() <= prev.getEndTiet() || current.getStartTime().isBefore(prev.getEndTime()))
                 throw new IllegalArgumentException("Các ca không được trùng tiết hoặc chồng lấn thời gian");
         }
-        slots.saveAll(ordered);
+        // Validate against all slots, but only synchronize the pairs submitted in this request.
+        slots.saveAll(seen.stream().map(merged::get).toList());
+        var deadlines = new HashMap<UUID, Instant>();
         int updated = 0;
         for (var schedule : schedules.findAll()) {
-            var slot = merged.get(new LessonTimeSlot.Key(schedule.getStartTiet(), schedule.getEndTiet()));
-            if (slot != null && (!Objects.equals(schedule.getStartTime(), slot.getStartTime()) || !Objects.equals(schedule.getEndTime(), slot.getEndTime()))) {
+            var key = new LessonTimeSlot.Key(schedule.getStartTiet(), schedule.getEndTiet());
+            if (!seen.contains(key)) continue;
+            var slot = merged.get(key);
+            boolean endChanged = !Objects.equals(schedule.getEndTime(), slot.getEndTime());
+            if (endChanged || !Objects.equals(schedule.getStartTime(), slot.getStartTime())) {
                 schedule.setStartTime(slot.getStartTime()); schedule.setEndTime(slot.getEndTime());
                 schedules.save(schedule); updated++;
+                if (endChanged && AttendanceDate.isToday(schedule))
+                    deadlines.put(schedule.getId(), AttendancePolicyService.end(schedule));
+            }
+        }
+        if (!deadlines.isEmpty()) {
+            var open = sessions.findByScheduleIdInAndStatus(deadlines.keySet(), "OPEN");
+            var now = Instant.now();
+            for (var session : open) {
+                // Do not revive expired sessions or extend an explicit reopening.
+                if (session.getReopenCount() == 0 && (session.getAutoCloseAt() == null || session.getAutoCloseAt().isAfter(now)))
+                    session.setAutoCloseAt(deadlines.get(session.getScheduleId()));
             }
         }
         return Map.of("slots", rows.size(), "updatedSchedules", updated);

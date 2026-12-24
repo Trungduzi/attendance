@@ -42,21 +42,38 @@ public class AttendancePolicyService {
             throw new IllegalArgumentException("Chưa có giờ học hợp lệ. Vui lòng liên hệ quản trị viên để đồng bộ khung giờ.");
         return s.getDate().atTime(s.getStartTime()).atZone(ZONE).toInstant();
     }
-    static Instant end(Schedule s) { start(s); return s.getDate().atTime(s.getEndTime()).atZone(ZONE).toInstant(); }
+    static Instant end(Schedule s) {
+        if (s.getDate() == null || s.getEndTime() == null)
+            throw new IllegalArgumentException("Chưa có giờ kết thúc ca học. Vui lòng liên hệ quản trị viên để đồng bộ khung giờ.");
+        return s.getDate().atTime(s.getEndTime()).atZone(ZONE).toInstant();
+    }
+
+    // Only a deliberate reopening at or after the end of class gets a separate window.
+    static Instant closeDeadline(Schedule schedule, AttendanceSession session) {
+        Instant stored = session.getAutoCloseAt();
+        if (schedule == null || schedule.getDate() == null || schedule.getEndTime() == null) return stored;
+        Instant end = end(schedule);
+        if (session.getReopenCount() > 0 && session.getReopenedAt() != null && !session.getReopenedAt().isBefore(end))
+            return stored;
+        return stored == null || stored.isAfter(end) ? end : stored;
+    }
+
     static boolean manualAllowed(Schedule s, AttendanceSettings p, Instant now) {
         Instant start = start(s);
-        return p.isManualOpenEnabled() && AttendanceDate.isToday(s) && !now.isBefore(start.minusSeconds(p.getMinutesBeforeStart() * 60L))
+        return p.isManualOpenEnabled() && s.getDate().equals(now.atZone(ZONE).toLocalDate()) && now.isBefore(end(s))
+                && !now.isBefore(start.minusSeconds(p.getMinutesBeforeStart() * 60L))
                 && !now.isAfter(start.plusSeconds(p.getMinutesAfterStart() * 60L));
     }
     public boolean canManualOpen(Schedule s) {
         try { return manualAllowed(s, get(), Instant.now()); } catch (IllegalArgumentException e) { return false; }
     }
     public void requireManualOpen(Schedule s) {
+        if (!Instant.now().isBefore(end(s))) throw new IllegalArgumentException("Ca học đã kết thúc, không thể mở phiên điểm danh mới.");
         if (!canManualOpen(s)) throw new IllegalArgumentException("Chưa đến thời gian hoặc quản trị viên không cho phép giảng viên mở điểm danh.");
     }
     static boolean autoWindow(Schedule s, Instant now) {
         Instant start = start(s), end = end(s);
-        return AttendanceDate.isToday(s) && !now.isBefore(start.minusSeconds(1800)) && now.isBefore(end.plusSeconds(1800));
+        return s.getDate().equals(now.atZone(ZONE).toLocalDate()) && !now.isBefore(start.minusSeconds(1800)) && now.isBefore(end);
     }
     public boolean canAutoOpen(Schedule s, Instant now) {
         try { return autoWindow(s, now); } catch (IllegalArgumentException e) { return false; }
@@ -74,16 +91,19 @@ public class AttendancePolicyService {
         try { requireReopen(s, session); return true; } catch (IllegalArgumentException e) { return false; }
     }
     public boolean attendanceAllowed(Schedule s, AttendanceSession session) {
-        if (session == null || !"OPEN".equals(session.getStatus()) || session.getAutoCloseAt() == null || !session.getAutoCloseAt().isAfter(Instant.now())) return false;
+        return attendanceAllowed(s, session, Instant.now());
+    }
+    boolean attendanceAllowed(Schedule s, AttendanceSession session, Instant now) {
+        if (session == null || !"OPEN".equals(session.getStatus()) || session.getAutoCloseAt() == null
+                || !now.isBefore(closeDeadline(s, session))) return false;
         try {
-            Instant now = Instant.now();
             start(s);
             if (session.getReopenCount() > 0) {
                 var p = get();
                 LocalDate reopenedDate = session.getReopenedAt() == null ? null : session.getReopenedAt().atZone(ZONE).toLocalDate();
                 return p.isReopenEnabled() && reopenedDate != null && !reopenedDate.isBefore(s.getDate()) && !reopenedDate.isAfter(s.getDate().plusDays(p.getReopenWithinDays()));
             }
-            return AttendanceDate.isToday(s) && (autoWindow(s, now) || manualAllowed(s, get(), now));
+            return autoWindow(s, now) || manualAllowed(s, get(), now);
         } catch (IllegalArgumentException e) { return false; }
     }
     public void requireAttendance(Schedule s, AttendanceSession session) {

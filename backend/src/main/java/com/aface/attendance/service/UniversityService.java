@@ -27,7 +27,7 @@ public class UniversityService {
 
     public record TermInput(String academicYear, String name, LocalDate startDate, LocalDate endDate) {}
     public record ClassInput(UUID termId, String code, String courseCode, String courseName,
-                             UUID teacherId, Integer capacity, Integer warningPercent, Boolean archived) {}
+                             UUID teacherId, Integer capacity, Integer warningPercent) {}
     public record EnrollmentInput(List<String> mssvs, String studyType) {}
 
     public record StudentInput(String mssv, String name, String className, String courseYear,
@@ -159,11 +159,25 @@ public class UniversityService {
         return term;
     }
 
-    public CourseClass requireMutableClass(UUID id) {
+    private CourseClass lockClassInOpenTerm(UUID id) {
         var existing = classes.findById(id).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lớp học phần"));
         requireTerm(existing.getTermId());
-        var cc = classes.findByIdForUpdate(id).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lớp học phần"));
-        if (cc.isArchived()) throw new IllegalArgumentException("Lớp đã lưu trữ. Khôi phục lớp trước khi thay đổi");
+        return classes.findByIdForUpdate(id).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lớp học phần"));
+    }
+
+    public CourseClass requireMutableClass(UUID id) {
+        var cc = lockClassInOpenTerm(id);
+        if (cc.isArchived()) throw new IllegalArgumentException("Lớp học phần đã kết thúc");
+        return cc;
+    }
+
+    public CourseClass setCompleted(UUID id, boolean completed) {
+        var cc = lockClassInOpenTerm(id);
+        if (cc.isArchived() == completed) return cc;
+        if (completed) requireNoOpenSession(id);
+        cc.setArchived(completed);
+        audit(id, completed ? "CLASS_COMPLETED" : "CLASS_REOPENED",
+            (completed ? "Kết thúc lớp " : "Mở lại lớp ") + cc.getCode());
         return cc;
     }
 
@@ -184,11 +198,9 @@ public class UniversityService {
     }
 
     public CourseClass saveClass(UUID id, ClassInput input) {
-        var cc = id == null ? new CourseClass() : classes.findById(id).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lớp"));
-        requireTerm(cc.getTermId());
+        var cc = id == null ? new CourseClass() : requireMutableClass(id);
         if (input.termId() == null) throw new IllegalArgumentException("Vui lòng chọn năm học và học kỳ cho lớp");
         var term = requireTerm(input.termId());
-        if (id != null) cc = classes.findByIdForUpdate(id).orElseThrow();
         var code = required(input.code(), 50, "Mã lớp học phần");
         var duplicate = classes.findByCodeAndTermId(code, input.termId());
         if (duplicate.isPresent() && !duplicate.get().getId().equals(id)) throw new IllegalArgumentException("Mã lớp đã tồn tại trong học kỳ này");
@@ -205,9 +217,10 @@ public class UniversityService {
         if (id != null && input.capacity() != null && enrollments.findByCourseClassId(id).size() > input.capacity()) throw new IllegalArgumentException("Sức chứa không được nhỏ hơn sĩ số hiện tại");
         int warning = input.warningPercent() == null ? 20 : input.warningPercent();
         if (warning < 1 || warning > 100) throw new IllegalArgumentException("Ngưỡng cảnh báo phải từ 1 đến 100%");
-        if (Boolean.TRUE.equals(input.archived()) && id != null) requireNoOpenSession(id);
-        cc.setTermId(input.termId()); cc.setCode(code); cc.setCourseId(course.getId()); cc.setTeacherId(input.teacherId());
-        cc.setCapacity(input.capacity()); cc.setWarningPercent(warning); cc.setArchived(Boolean.TRUE.equals(input.archived()));
+        if (id == null) cc.setTeacherId(input.teacherId());
+        else changeTeacher(cc, input.teacherId());
+        cc.setTermId(input.termId()); cc.setCode(code); cc.setCourseId(course.getId());
+        cc.setCapacity(input.capacity()); cc.setWarningPercent(warning);
         cc = classes.saveAndFlush(cc);
         audit(cc.getId(), id == null ? "CLASS_CREATED" : "CLASS_UPDATED", code + " · " + term.getAcademicYear() + " · " + term.getName());
         return cc;
@@ -254,6 +267,8 @@ public class UniversityService {
         }
         if (cc.getCapacity() != null && active.size() + newEnrollments.size() > cc.getCapacity())
             throw new IllegalArgumentException("Đăng ký vượt sức chứa của lớp. Điều chỉnh sức chứa trước khi thêm sinh viên");
+        if (!newEnrollments.isEmpty())
+            checkStudentSchedules(classId, newEnrollments, schedules.findByCourseClassId(classId));
         if (!newAccounts.isEmpty()) {
             users.saveAll(newAccounts.stream().map(StudentAccount::user).toList());
             students.saveAll(newAccounts.stream().map(StudentAccount::student).toList());
@@ -270,6 +285,97 @@ public class UniversityService {
 
     public record LessonInput(LocalDate date, String room, int startTiet, int endTiet) {}
 
+    // Called with the class locked in an open term by settings, directory and import.
+    public void changeTeacher(CourseClass cc, UUID teacherId) {
+        var previous = cc.getTeacherId();
+        if (Objects.equals(previous, teacherId)) return;
+        var next = lockTeacher(teacherId);
+        var previousName = previous == null ? null : teachers.findHistoricalName(previous).orElse(null);
+        var now = LocalDateTime.now(AttendancePolicyService.ZONE);
+        var started = new HashSet<UUID>();
+        for (var session : sessions.findByCourseClassId(cc.getId())) started.add(session.getScheduleId());
+        for (var lesson : schedules.findByCourseClassId(cc.getId())) {
+            if (lesson.isTeacherFrozen()) continue;
+            boolean hasStarted = lesson.getDate().isBefore(now.toLocalDate())
+                || (lesson.getDate().equals(now.toLocalDate()) && lesson.getStartTime() != null
+                    && !lesson.getStartTime().isAfter(now.toLocalTime()));
+            if (hasStarted || started.contains(lesson.getId())) {
+                lesson.setTeacherFrozen(true);
+                lesson.setLessonTeacherId(previous);
+                lesson.setLessonTeacherName(previousName);
+            } else if (teacherId != null) {
+                checkConflicts(lesson, teacherId, true);
+            }
+        }
+        cc.setTeacherId(teacherId);
+        audit(cc.getId(), "TEACHER_CHANGED", "Giảng viên phụ trách: "
+            + Objects.toString(previousName, "Chưa phân công") + " → "
+            + (next == null ? "Chưa phân công" : next.getName()));
+    }
+
+    private Teacher lockTeacher(UUID teacherId) {
+        return teacherId == null ? null : teachers.findByIdForUpdate(teacherId)
+            .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy giảng viên"));
+    }
+
+    public void checkNewLesson(Schedule lesson, UUID teacherId) {
+        lockTeacher(teacherId);
+        checkConflicts(lesson, teacherId, false);
+        var classId = lesson.getCourseClassId();
+        checkStudentSchedules(classId, enrollments.findByCourseClassId(classId), List.of(lesson));
+    }
+
+    private void checkStudentSchedules(UUID classId, List<Enrollment> roster, List<Schedule> lessons) {
+        if (roster.isEmpty() || lessons.isEmpty()) return;
+        var byDate = new HashMap<LocalDate, List<Schedule>>();
+        for (var lesson : lessons) {
+            if (lesson.getDate() != null)
+                byDate.computeIfAbsent(lesson.getDate(), date -> new ArrayList<>()).add(lesson);
+        }
+        if (byDate.isEmpty()) return;
+        var ids = roster.stream().map(Enrollment::getStudentId).toList();
+        students.lockForScheduling(ids);
+        for (var booked : schedules.findStudentLessons(ids, classId, byDate.keySet())) {
+            var other = booked.getLesson();
+            for (var lesson : byDate.get(other.getDate())) {
+                String range = conflictingRange(lesson, other);
+                if (range != null)
+                    throw new IllegalArgumentException("Sinh viên " + booked.getMssv() + " trùng lịch với lớp "
+                        + booked.getClassCode() + " ngày " + other.getDate() + ", " + range);
+            }
+        }
+    }
+
+    private static String conflictingRange(Schedule lesson, Schedule other) {
+        boolean periodsOverlap = lesson.getStartTiet() != null && lesson.getEndTiet() != null
+            && other.getStartTiet() != null && other.getEndTiet() != null
+            && lesson.getStartTiet() <= other.getEndTiet() && other.getStartTiet() <= lesson.getEndTiet();
+        boolean timesOverlap = lesson.getStartTime() != null && lesson.getEndTime() != null
+            && other.getStartTime() != null && other.getEndTime() != null
+            && lesson.getStartTime().isBefore(other.getEndTime()) && other.getStartTime().isBefore(lesson.getEndTime());
+        if (!periodsOverlap && !timesOverlap) return null;
+        return periodsOverlap ? "tiết " + other.getStartTiet() + "-" + other.getEndTiet()
+            : other.getStartTime() + "-" + other.getEndTime();
+    }
+
+    private void checkConflicts(Schedule lesson, UUID teacherId, boolean changingTeacher) {
+        for (var other : schedules.findByDate(lesson.getDate())) {
+            boolean sameClass = lesson.getCourseClassId().equals(other.getCourseClassId());
+            if (changingTeacher && sameClass) continue;
+            String range = conflictingRange(lesson, other);
+            if (range == null) continue;
+            var existing = classes.findById(other.getCourseClassId()).orElse(null);
+            String reason;
+            if (sameClass) reason = "lớp";
+            else if (teacherId != null && (other.isTeacherFrozen() ? teacherId.equals(other.getLessonTeacherId())
+                    : existing != null && teacherId.equals(existing.getTeacherId()))) reason = "giảng viên";
+            else if (!changingTeacher && lesson.getRoomId() != null && lesson.getRoomId().equals(other.getRoomId())) reason = "phòng";
+            else continue;
+            throw new IllegalArgumentException("Trùng lịch " + reason + " với lớp "
+                + (existing == null ? other.getCourseClassId() : existing.getCode()) + " ngày " + other.getDate() + ", " + range);
+        }
+    }
+
     public void addLesson(UUID id, LessonInput input) {
         var cc = requireMutableClass(id);
         int start = input.startTiet(), end = input.endTiet();
@@ -279,19 +385,13 @@ public class UniversityService {
         String roomName = required(input.room(), 255, "Phòng học");
         var room = rooms.findByName(roomName).orElseGet(() ->
             rooms.save(Room.builder().id(UUID.randomUUID()).name(roomName).radiusM(100).build()));
-        for (var other : schedules.findByDate(input.date())) {
-            if (other.getStartTiet() > end || other.getEndTiet() < start) continue;
-            if (id.equals(other.getCourseClassId()) || room.getId().equals(other.getRoomId()) ||
-                (cc.getTeacherId() != null && classes.findById(other.getCourseClassId())
-                    .map(CourseClass::getTeacherId).filter(cc.getTeacherId()::equals).isPresent()))
-                throw new IllegalArgumentException("Trùng lịch lớp, phòng hoặc giảng viên");
-        }
         var lesson = Schedule.builder().id(UUID.randomUUID()).courseClassId(id).roomId(room.getId())
             .date(input.date()).startTiet(start).endTiet(end).build();
         slots.find(start, end).ifPresent(slot -> {
             lesson.setStartTime(slot.getStartTime());
             lesson.setEndTime(slot.getEndTime());
         });
+        checkNewLesson(lesson, cc.getTeacherId());
         schedules.save(lesson);
         audit(id, "LESSON_ADDED", input.toString());
     }
@@ -311,6 +411,7 @@ public class UniversityService {
             .orElseThrow(() -> new IllegalArgumentException("Không có đăng ký cần khôi phục"));
         if (cc.getCapacity() != null && enrollments.findByCourseClassId(classId).size() >= cc.getCapacity())
             throw new IllegalArgumentException("Lớp đã đủ sĩ số");
+        checkStudentSchedules(classId, List.of(e), schedules.findByCourseClassId(classId));
         e.setStatus("ACTIVE");
         e.setWithdrawnAt(null);
         e.setWithdrawalReason(null);
@@ -335,7 +436,7 @@ public class UniversityService {
 
     private void requireNoOpenSession(UUID id) {
         if (sessions.findByCourseClassId(id).stream().anyMatch(s -> "OPEN".equals(s.getStatus())))
-            throw new IllegalArgumentException("Lớp đang có phiên điểm danh mở. Kết thúc phiên trước khi thay đổi danh sách");
+            throw new IllegalArgumentException("Hãy kết thúc phiên điểm danh đang mở trước khi tiếp tục");
     }
 
     private void audit(UUID id, String action, String details) {

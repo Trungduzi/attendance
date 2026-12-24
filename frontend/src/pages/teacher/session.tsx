@@ -34,7 +34,9 @@ export default function TeacherSessionPage() {
   const [confirmClose, setConfirmClose] = useState(false);
   const lastAutoRefresh = useRef("");
   const closed = session?.status === "CLOSED";
-  const timeLeft = secondsRemaining(session?.expiresAt, now);
+  const untilClose = session?.autoCloseAt ? secondsRemaining(session.autoCloseAt, now) : Infinity;
+  const closing = !closed && untilClose === 0;
+  const timeLeft = Math.min(secondsRemaining(session?.expiresAt, now), untilClose);
 
   const refresh = useMutation({
     mutationFn: () => teacherApi.refresh(id!),
@@ -73,6 +75,7 @@ export default function TeacherSessionPage() {
   const reopen = useMutation({
     mutationFn: () => teacherApi.reopen(id!),
     onSuccess: () => {
+      setConfirmClose(false);
       toast.success("Đã mở lại điểm danh theo cấu hình.");
       void queryClient.invalidateQueries({ queryKey: ["teacher"] });
     }
@@ -91,13 +94,13 @@ export default function TeacherSessionPage() {
   }, []);
   const { mutate: refreshQr, isPending: refreshing } = refresh;
   useEffect(() => {
-    if (!session || !session.attendanceAllowed || timeLeft > 0 || refreshing || finish.isPending || detail.isError)
+    if (!session || !session.attendanceAllowed || closing || timeLeft > 0 || refreshing || finish.isPending || detail.isError)
       return;
     const key = `${session.sessionId}:${session.expiresAt}`;
     if (lastAutoRefresh.current === key) return;
     lastAutoRefresh.current = key;
     refreshQr();
-  }, [session, timeLeft, refreshing, refreshQr, finish.isPending, detail.isError]);
+  }, [session, closing, timeLeft, refreshing, refreshQr, finish.isPending, detail.isError]);
 
   const copyCode = async () => {
     if (!session?.qrToken || timeLeft <= 0 || closed) return;
@@ -138,7 +141,7 @@ export default function TeacherSessionPage() {
         <>
           <section className="workspace-panel">
             <div className="px-4 py-4 sm:px-5">
-            <SessionHeading session={session} />
+            <SessionHeading session={session} closing={closing} />
             </div>
             <AttendanceStats records={records} closed={Boolean(closed)} embedded />
           </section>
@@ -161,6 +164,11 @@ export default function TeacherSessionPage() {
                   <Button variant="outline" className="min-h-11 w-full" disabled={reopen.isPending || !session.canReopen} onClick={() => reopen.mutate()}>{reopen.isPending ? "Đang mở lại…" : "Mở lại điểm danh"}</Button>
                   {!session.canReopen && <p className="text-sm text-slate-600">Chưa được phép mở lại hoặc đã hết thời hạn, số lần theo cấu hình của quản trị viên.</p>}
                   {reopen.isError && <ErrorNotice error={reopen.error} />}
+                </div>
+              ) : closing ? (
+                <div role="status" className="space-y-2 text-center">
+                  <h2 className="font-bold">Đã hết thời gian điểm danh</h2>
+                  <p className="text-sm text-slate-600">Hệ thống tự chốt kết quả. Danh sách sẽ cập nhật sau khi chốt.</p>
                 </div>
               ) : !session.attendanceAllowed ? (
                 <div className="space-y-4 text-center">
@@ -251,7 +259,7 @@ export default function TeacherSessionPage() {
         </>
       )}
       <Dialog
-        open={confirmClose}
+        open={confirmClose && !closed && !closing}
         onOpenChange={(open) => {
           if (!finish.isPending) setConfirmClose(open);
         }}

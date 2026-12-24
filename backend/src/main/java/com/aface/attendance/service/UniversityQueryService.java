@@ -100,11 +100,13 @@ public class UniversityQueryService {
         var cc = rows(CLASS_SELECT + " where c.id=:classId", p);
         if (cc.isEmpty()) throw new IllegalArgumentException("Không tìm thấy lớp học phần");
         var lessons = rows("with latest as (" + LATEST + ") " + """
-            select sc.id schedule_id, sc.date, sc.start_tiet, sc.end_tiet, r.name room_name,
+            select sc.id schedule_id, sc.date, sc.start_tiet, sc.end_tiet, sc.end_time, r.name room_name,
+              case when sc.teacher_frozen then sc.lesson_teacher_name else t.name end teacher_name,
               s.id session_id, s.status, s.roster_frozen,
               (select count(*) from attendance_records ar where ar.session_id=s.id and ar.status in ('PRESENT','LATE')) present_count,
               case when s.status='CLOSED' then (select count(*) from attendance_records ar where ar.session_id=s.id and ar.status='ABSENT') else 0 end absent_count
             from schedules sc left join latest s on s.schedule_id=sc.id left join rooms r on r.id=sc.room_id
+            join course_classes c on c.id=sc.course_class_id left join teachers t on t.id=c.teacher_id
             where sc.course_class_id=:classId order by sc.date,sc.start_tiet,sc.id
             """, p);
         String roster = "with latest as (" + LATEST + "), ids as (" + """

@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import { AppError } from "@/core/http/errors";
 import axiosInstance from "@/services/api/axios";
 import { useCurrentUserStore } from "@/store/current-user.store";
@@ -117,6 +119,7 @@ export function useTeacherSessions() {
     queryKey: ["teacher", userId, "sessions"],
     queryFn: async ({ signal }) =>
       (await axiosInstance.get<TeacherSession[]>("/teacher/sessions", { signal, silent: true })).data,
+    refetchInterval: (query) => (query.state.data?.some((s) => s.status === "OPEN") ? 15000 : false),
     retry: false
   });
 }
@@ -128,7 +131,12 @@ export function useTeacherSession(id: string | undefined) {
     queryFn: async ({ signal }) =>
       (await axiosInstance.get<SessionDetail>(`/teacher/sessions/${id}`, { signal, silent: true })).data,
     enabled: Boolean(id),
-    refetchInterval: (query) => (query.state.data?.session.status === "OPEN" ? 10000 : false),
+    refetchInterval: (query) => {
+      const session = query.state.data?.session;
+      if (session?.status !== "OPEN") return false;
+      const remaining = session.autoCloseAt ? Date.parse(session.autoCloseAt) - Date.now() : 0;
+      return remaining > 0 ? Math.min(remaining, 10000) : 10000;
+    },
     retry: false
   });
 }
@@ -141,6 +149,28 @@ export function schoolToday(now = new Date()) {
     day: "2-digit"
   }).formatToParts(now);
   return ["year", "month", "day"].map((type) => parts.find((part) => part.type === type)?.value).join("-");
+}
+
+type LessonTime = Pick<TeacherSchedule, "date" | "endTime">;
+
+// Schedule times are local to the school, regardless of the browser's timezone.
+function lessonEnd(lesson: LessonTime) {
+  return lesson.endTime ? Date.parse(`${lesson.date}T${lesson.endTime}+07:00`) : NaN;
+}
+
+export function useLessonClock(lessons: LessonTime[] = []) {
+  const [now, setNow] = useState(Date.now);
+  const today = schoolToday(new Date(now));
+  const midnight = Date.parse(`${today}T00:00:00+07:00`) + 86400000;
+  const next = lessons.reduce((deadline, lesson) => {
+    const end = lessonEnd(lesson);
+    return end > now && end < deadline ? end : deadline;
+  }, midnight);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, next - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [next]);
+  return { today, hasEnded: (lesson: LessonTime) => lessonEnd(lesson) <= now };
 }
 
 export function calendarDateKey(date: Date) {

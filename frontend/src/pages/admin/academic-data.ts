@@ -46,7 +46,9 @@ export type Lesson = {
   date: string;
   startTiet: number;
   endTiet: number;
+  endTime: string | null;
   roomName: string | null;
+  teacherName: string | null;
   sessionId: string | null;
   status: "OPEN" | "CLOSED" | null;
   rosterFrozen: boolean;

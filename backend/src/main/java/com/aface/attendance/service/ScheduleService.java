@@ -74,7 +74,8 @@ public class ScheduleService {
     private Map<String, Object> toMap(Schedule s) {
         var cc = classRepo.findById(s.getCourseClassId()).orElse(null);
         var course = cc != null ? courseRepo.findById(cc.getCourseId()).orElse(null) : null;
-        var teacher = cc != null && cc.getTeacherId() != null ? teacherRepo.findById(cc.getTeacherId()).orElse(null) : null;
+        var teacherName = s.isTeacherFrozen() ? s.getLessonTeacherName()
+            : cc == null || cc.getTeacherId() == null ? null : teacherRepo.findHistoricalName(cc.getTeacherId()).orElse(null);
         var room = s.getRoomId() != null ? roomRepo.findById(s.getRoomId()).orElse(null) : null;
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", s.getId().toString());
@@ -90,7 +91,7 @@ public class ScheduleService {
         var term = cc == null || cc.getTermId() == null ? null : terms.findById(cc.getTermId()).orElse(null);
         boolean locked = cc != null && (cc.isArchived() || term != null && term.isClosed());
         m.put("termLabel", term == null ? "Chưa phân kỳ" : term.getAcademicYear() + " · " + term.getName());
-        m.put("teacherName", teacher != null ? teacher.getName() : null);
+        m.put("teacherName", teacherName);
         m.put("roomName", room != null ? room.getName() : null);
         m.put("roomLat", room != null ? room.getLat() : null);
         m.put("roomLng", room != null ? room.getLng() : null);

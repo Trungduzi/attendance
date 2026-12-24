@@ -68,8 +68,9 @@ public class TimetableImportService {
                 else if (teacherRepo.findByCode(maGV).isEmpty()) errors.add("Mã GV chưa tồn tại; hãy import giảng viên trước");
                 if (ngay.isBlank()) errors.add("Thiếu Ngày");
                 else if (parseDate(ngay) == null) errors.add("Ngày sai định dạng (yyyy-MM-dd hoặc dd/MM/yyyy)");
-                if (!tietBD.isBlank() && !isInt(tietBD)) errors.add("Tiết BD phải là số");
-                if (!tietKT.isBlank() && !isInt(tietKT)) errors.add("Tiết KT phải là số");
+                if (!isInt(tietBD) || !isInt(tietKT)
+                        || !validPeriods(Integer.parseInt(tietBD.trim()), Integer.parseInt(tietKT.trim())))
+                    errors.add("Khoảng tiết không hợp lệ");
                 if (phong.isBlank()) errors.add("Thiếu Phòng");
 
                 TimetableImportPreviewResponse.Mapping mapping = TimetableImportPreviewResponse.Mapping.builder().build();
@@ -133,6 +134,8 @@ public class TimetableImportService {
                 Integer tietBD = isInt(row.getTietBD()) ? Integer.parseInt(row.getTietBD().trim()) : null;
                 Integer tietKT = isInt(row.getTietKT()) ? Integer.parseInt(row.getTietKT().trim()) : null;
                 if (maHP.isBlank() || lopHP.isBlank() || date == null) throw new IllegalArgumentException("Thiếu trường bắt buộc");
+                if (tietBD == null || tietKT == null || !validPeriods(tietBD, tietKT))
+                    throw new IllegalArgumentException("Khoảng tiết không hợp lệ");
                 university.requireScheduleTerm(req.getTermId(), date);
 
                 String dataJson = objectMapper.writeValueAsString(row);
@@ -153,15 +156,16 @@ public class TimetableImportService {
                 boolean wasClassNew = cc == null;
                 if (wasClassNew) { cc = classRepo.save(CourseClass.builder().id(UUID.randomUUID()).code(lopHP).termId(req.getTermId()).courseId(course.getId()).teacherId(teacher.getId()).build()); createdIds.add("class:" + cc.getId()); }
                 else {
-                    university.requireMutableClass(cc.getId());
+                    cc = university.requireMutableClass(cc.getId());
                     if (!cc.getCourseId().equals(course.getId())) throw new IllegalArgumentException("Mã lớp đã thuộc một học phần khác trong học kỳ này");
-                    if (!Objects.equals(cc.getTeacherId(), teacher.getId())) { cc.setTeacherId(teacher.getId()); classRepo.save(cc); }
+                    university.changeTeacher(cc, teacher.getId());
                 }
 
                 boolean exists = scheduleRepo.existsByCourseClassIdAndRoomIdAndDateAndStartTietAndEndTiet(cc.getId(), room.getId(), date, tietBD, tietKT);
                 if (!exists) {
                     Schedule sch = Schedule.builder().id(UUID.randomUUID()).courseClassId(cc.getId()).roomId(room.getId()).date(date).startTiet(tietBD).endTiet(tietKT).build();
                     lessonTimeSlots.find(tietBD, tietKT).ifPresent(slot -> { sch.setStartTime(slot.getStartTime()); sch.setEndTime(slot.getEndTime()); });
+                    university.checkNewLesson(sch, teacher.getId());
                     scheduleRepo.save(sch);
                     createdIds.add("schedule:" + sch.getId());
                     createdSchedules++;
@@ -203,6 +207,10 @@ public class TimetableImportService {
             DataFormatter fmt = new DataFormatter();
             return fmt.formatCellValue(cell).trim();
         } catch (Exception e) { return ""; }
+    }
+
+    private boolean validPeriods(int start, int end) {
+        return start >= 1 && end >= start && end <= 20;
     }
 
     private boolean isInt(String s) {
