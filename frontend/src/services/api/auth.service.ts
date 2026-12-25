@@ -27,6 +27,11 @@ export async function refreshAccessToken() {
   return data.accessToken as string;
 }
 
+export async function changeAdminPassword(currentPassword: string, newPassword: string) {
+  await axiosInstance.put("/admin/password", { currentPassword, newPassword }, { silent: true });
+  useCurrentUserStore.getState().setCurrentUserState({ user: null });
+}
+
 export async function logout() {
   await axiosInstance.post("/auth/logout").catch(() => {});
   useCurrentUserStore.getState().setCurrentUserState({ user: null });

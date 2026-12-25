@@ -1,5 +1,6 @@
 package com.aface.attendance.controller;
 
+import com.aface.attendance.dto.request.ChangePasswordRequest;
 import com.aface.attendance.dto.request.LoginRequest;
 import com.aface.attendance.dto.response.ApiResponse;
 import com.aface.attendance.dto.response.LoginResponse;
@@ -12,13 +13,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping("/api")
 @RequiredArgsConstructor
 public class AuthController {
 
@@ -26,7 +29,7 @@ public class AuthController {
     private final JwtTokenProvider tokenProvider;
     private final UserRepository userRepository;
 
-    @PostMapping("/login")
+    @PostMapping("/auth/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest req) {
         LoginResponse login = authService.login(req);
         // accessToken 5 phút - HttpOnly cookie, browser tự gán, React không cần biết token
@@ -60,18 +63,15 @@ public class AuthController {
                 .body(ApiResponse.success(login, "Đăng nhập thành công"));
     }
 
-    @PostMapping("/refresh")
+    @PostMapping("/auth/refresh")
     public ResponseEntity<ApiResponse<Map<String, Object>>> refresh(@CookieValue(value = "refreshToken", required = false) String refreshToken) {
-        if (refreshToken == null || !tokenProvider.validateToken(refreshToken)) {
-            return ResponseEntity.status(401).body(ApiResponse.error(401, "Refresh token không hợp lệ hoặc hết hạn"));
-        }
         try {
             var claims = tokenProvider.parseRefreshToken(refreshToken);
             String userId = claims.getSubject();
             User user = userRepository.findById(java.util.UUID.fromString(userId))
-                    .filter(account -> Boolean.TRUE.equals(account.getEnabled()))
-                    .orElseThrow(() -> new IllegalArgumentException("User không tồn tại"));
-            String newAccessToken = tokenProvider.generateAccessToken(user.getId(), user.getUsername(), user.getRole());
+                    .filter(account -> tokenProvider.isCurrent(claims, account))
+                    .orElseThrow(() -> new IllegalArgumentException("Phiên đăng nhập không hợp lệ"));
+            String newAccessToken = tokenProvider.generateAccessToken(user);
             ResponseCookie newAccessCookie = ResponseCookie.from("accessToken", newAccessToken)
                     .httpOnly(true)
                     .secure(false)
@@ -87,13 +87,25 @@ public class AuthController {
                             "role", user.getRole(),
                             "username", user.getUsername()
                     ), "Làm mới token thành công"));
-        } catch (Exception e) {
-            return ResponseEntity.status(401).body(ApiResponse.error(401, "Refresh token lỗi: " + e.getMessage()));
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException e) {
+            return ResponseEntity.status(401).body(ApiResponse.error(401, "Refresh token không hợp lệ hoặc hết hạn"));
         }
     }
 
-    @PostMapping("/logout")
+    @PutMapping("/admin/password")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> changePassword(@AuthenticationPrincipal User admin,
+                                                             @Valid @RequestBody ChangePasswordRequest request) {
+        authService.changeAdminPassword(admin, request);
+        return clearSession("Đã đổi mật khẩu. Vui lòng đăng nhập lại.");
+    }
+
+    @PostMapping("/auth/logout")
     public ResponseEntity<ApiResponse<Void>> logout() {
+        return clearSession("Đăng xuất thành công");
+    }
+
+    private ResponseEntity<ApiResponse<Void>> clearSession(String message) {
         ResponseCookie clearAccess = ResponseCookie.from("accessToken", "")
                 .httpOnly(true).path("/").maxAge(0).build();
         ResponseCookie clearRefresh = ResponseCookie.from("refreshToken", "")
@@ -104,11 +116,11 @@ public class AuthController {
                 .header(HttpHeaders.SET_COOKIE, clearAccess.toString())
                 .header(HttpHeaders.SET_COOKIE, clearRefresh.toString())
                 .header(HttpHeaders.SET_COOKIE, clearRefreshRoot.toString())
-                .body(ApiResponse.success(null, "Đăng xuất thành công"));
+                .body(ApiResponse.success(null, message));
     }
 
-    @GetMapping("/me")
-    public ResponseEntity<ApiResponse<Object>> me(@org.springframework.security.core.annotation.AuthenticationPrincipal Object principal) {
+    @GetMapping("/auth/me")
+    public ResponseEntity<ApiResponse<Object>> me(@AuthenticationPrincipal Object principal) {
         return ResponseEntity.ok(ApiResponse.success(principal));
     }
 }

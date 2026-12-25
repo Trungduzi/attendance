@@ -1,5 +1,6 @@
 package com.aface.attendance.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.Instant;
@@ -15,8 +16,13 @@ public class User {
     @Column(nullable = false, unique = true, length = 50)
     private String username;
 
+    @JsonIgnore
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
+
+    @JsonIgnore
+    @Column(name = "password_version", nullable = false)
+    private int passwordVersion;
 
     @Column(nullable = false, length = 20)
     private String role;

@@ -2,6 +2,7 @@ package com.aface.attendance.security;
 
 import com.aface.attendance.entity.User;
 import com.aface.attendance.repository.UserRepository;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -18,7 +19,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 @Component
@@ -32,21 +32,21 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String token = extractToken(request);
-        if (StringUtils.hasText(token) && tokenProvider.validateToken(token)) {
+        if (StringUtils.hasText(token)) {
             try {
-                UUID userId = tokenProvider.getUserIdFromToken(token);
-                String role = tokenProvider.getRoleFromToken(token);
-                Optional<User> userOpt = userRepository.findById(userId);
-                if (role != null && userOpt.filter(user -> Boolean.TRUE.equals(user.getEnabled())).isPresent()) {
-                    User user = userOpt.get();
+                var claims = tokenProvider.parseAccessToken(token);
+                User user = userRepository.findById(UUID.fromString(claims.getSubject()))
+                        .filter(account -> tokenProvider.isCurrent(claims, account))
+                        .orElse(null);
+                if (user != null) {
                     UsernamePasswordAuthenticationToken auth =
                             new UsernamePasswordAuthenticationToken(
-                                    user, null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                                    user, null, List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole())));
                     auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(auth);
-
                 }
-            } catch (Exception ignored) {
+            } catch (JwtException | IllegalArgumentException ignored) {
+                // The security chain handles unauthenticated requests.
             }
         }
         chain.doFilter(request, response);

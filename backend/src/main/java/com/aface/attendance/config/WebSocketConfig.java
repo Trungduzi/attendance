@@ -20,6 +20,7 @@ import org.springframework.web.socket.server.support.DefaultHandshakeHandler;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Configuration
 @EnableWebSocketMessageBroker
@@ -70,27 +71,21 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     // URL decode if needed
                     token = java.net.URLDecoder.decode(token, java.nio.charset.StandardCharsets.UTF_8);
                 }
-                if (token != null && !token.isBlank() && tokenProvider.validateToken(token)) {
-                    var userId = tokenProvider.getUserIdFromToken(token);
-                    var role = tokenProvider.getRoleFromToken(token);
-                    var userOpt = userRepository.findById(userId);
-                    Principal principal;
-                    if (userOpt.isPresent()) {
-                        var user = userOpt.get();
-                        var auth = new UsernamePasswordAuthenticationToken(user, null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
-                        principal = (Principal) () -> user.getUsername();
-                        attributes.put("principal", principal);
-                        attributes.put("auth", auth);
-                    } else {
-                        principal = (Principal) () -> userId.toString();
-                        attributes.put("principal", principal);
-                    }
-                    log.debug("WS handshake auth ok userId={}", userId);
-                } else if (token != null) {
-                    log.warn("WS handshake token invalid");
+                if (token != null && !token.isBlank()) {
+                    var claims = tokenProvider.parseAccessToken(token);
+                    var user = userRepository.findById(UUID.fromString(claims.getSubject()))
+                            .filter(account -> tokenProvider.isCurrent(claims, account))
+                            .orElse(null);
+                    if (user == null) return false;
+                    var auth = new UsernamePasswordAuthenticationToken(user, null,
+                            List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole())));
+                    attributes.put("principal", (Principal) user::getUsername);
+                    attributes.put("auth", auth);
+                    log.debug("WS handshake auth ok userId={}", user.getId());
                 }
             } catch (Exception e) {
-                log.warn("WS handshake error {}", e.getMessage());
+                log.warn("WS handshake authentication failed");
+                return false;
             }
             return true;
         }

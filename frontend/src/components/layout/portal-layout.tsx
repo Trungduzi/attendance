@@ -22,6 +22,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { AFaceBrand } from "@/components/common/aface-brand";
 
+import { AdminPasswordDialog } from "./admin-password-dialog";
 import { WorkspaceSearch } from "./workspace-search";
 
 interface PortalLayoutProps {
@@ -173,6 +174,7 @@ export function PortalLayout({ children, nav, portalLabel, roleLabel }: PortalLa
           </Fragment>
         ))}
       </nav>
+      {user?.role === "ADMIN" && <AdminPasswordDialog compact={compact} username={user.username} />}
       <div
         className={`flex shrink-0 items-center border-t border-white/10 py-3 ${compact ? "justify-center" : "gap-3 px-4"}`}
       >

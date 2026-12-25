@@ -5,6 +5,7 @@ import com.aface.attendance.repository.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -154,7 +155,7 @@ class UniversityServiceTest {
 
     @Test void createsTeacherWithLinkedAccountAndEncodedInitialPassword() {
         when(encoder.encode("password")).thenReturn("encoded");
-        service.createTeacher(new UniversityService.TeacherInput(" GV_01 ", " An ", "an@example.edu", "password"));
+        service.createTeacher(new UniversityService.TeacherInput(" GV_01 ", " An ", "an@example.edu", " 0901234567 ", "password"));
         var account = ArgumentCaptor.forClass(User.class);
         var profile = ArgumentCaptor.forClass(Teacher.class);
         verify(users).save(account.capture());
@@ -170,21 +171,25 @@ class UniversityServiceTest {
         assertEquals("GV_01", teacher.getCode());
         assertEquals("An", teacher.getName());
         assertEquals("an@example.edu", teacher.getEmail());
+        assertEquals("0901234567", teacher.getPhone());
         assertEquals(teacher.getEmail(), user.getEmail());
     }
 
-    @Test void teacherEmailIsOptional() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void teacherEmailAndPhoneAreOptional(String phone) {
         when(encoder.encode("password")).thenReturn("encoded");
-        service.createTeacher(new UniversityService.TeacherInput("GV-1", "An", "", "password"));
+        service.createTeacher(new UniversityService.TeacherInput("GV-1", "An", "", phone, "password"));
         verify(users).save(argThat(user -> user.getEmail() == null));
-        verify(teachers).save(argThat(teacher -> teacher.getEmail() == null));
+        verify(teachers).save(argThat(teacher -> teacher.getEmail() == null && teacher.getPhone() == null));
         verify(teachers, never()).existsByEmailIgnoreCase(any());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"email", "username", "code", "hidden"})
     void rejectsTeacherIdentityConflictsWithoutOverwritingProfilesOrAccounts(String conflict) {
-        var input = new UniversityService.TeacherInput("GV1", "An", "an@example.edu", "password");
+        var input = new UniversityService.TeacherInput("GV1", "An", "an@example.edu", null, "password");
         switch (conflict) {
             case "email" -> when(teachers.existsByEmailIgnoreCase("an@example.edu")).thenReturn(true);
             case "username" -> when(users.existsByUsername("GV1")).thenReturn(true);
@@ -200,12 +205,14 @@ class UniversityServiceTest {
     @Test void rejectsInvalidTeacherProfilesAndMissingOrInvalidPasswords() {
         for (String code : List.of(" ", "GV 1", "G".repeat(31)))
             assertThrows(IllegalArgumentException.class, () -> service.createTeacher(
-                new UniversityService.TeacherInput(code, "An", null, "password")));
+                new UniversityService.TeacherInput(code, "An", null, null, "password")));
         assertThrows(IllegalArgumentException.class, () -> service.createTeacher(
-            new UniversityService.TeacherInput("GV1", " ", null, "password")));
+            new UniversityService.TeacherInput("GV1", " ", null, null, "password")));
+        assertThrows(IllegalArgumentException.class, () -> service.createTeacher(
+            new UniversityService.TeacherInput("GV1", "An", null, "1".repeat(31), "password")));
         for (String password : Arrays.asList(null, "short", "        ", "ấ".repeat(25)))
             assertThrows(IllegalArgumentException.class, () -> service.createTeacher(
-                new UniversityService.TeacherInput("GV1", "An", null, password)));
+                new UniversityService.TeacherInput("GV1", "An", null, null, password)));
         verify(users, never()).save(any());
         verify(teachers, never()).save(any());
         verifyNoInteractions(encoder);
@@ -410,6 +417,98 @@ class UniversityServiceTest {
         service.addLesson(classId, new UniversityService.LessonInput(LocalDate.of(2026,9,1), "A101", 1, 3));
         verify(rooms, never()).save(any());
         verify(schedules).save(argThat(lesson -> room.getId().equals(lesson.getRoomId())));
+    }
+
+    Schedule lessonOn(LocalDate date) {
+        return Schedule.builder().id(UUID.randomUUID()).courseClassId(classId).roomId(UUID.randomUUID())
+            .date(date).startTiet(1).endTiet(3).startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(9, 30)).build();
+    }
+
+    List<UUID> selectLessons(Schedule... lessons) {
+        var ids = Arrays.stream(lessons).map(Schedule::getId).toList();
+        when(schedules.findForUpdate(classId, ids)).thenReturn(List.of(lessons));
+        return ids;
+    }
+
+    @Test void addsAllLessonDatesInOneBatch() {
+        mutableClass(); actor();
+        var dates = List.of(term.getStartDate(), term.getStartDate().plusWeeks(1));
+        var room = Room.builder().id(UUID.randomUUID()).name("A101").build();
+        when(rooms.findByName("A101")).thenReturn(Optional.of(room));
+        service.addLessons(classId, new UniversityService.LessonBatchInput(dates, "A101", 1, 3));
+        var added = ArgumentCaptor.<List<Schedule>>captor();
+        verify(schedules).saveAll(added.capture());
+        assertEquals(dates, added.getValue().stream().map(Schedule::getDate).sorted().toList());
+        assertTrue(added.getValue().stream().allMatch(s -> classId.equals(s.getCourseClassId())
+            && room.getId().equals(s.getRoomId()) && s.getStartTiet() == 1 && s.getEndTiet() == 3));
+    }
+
+    @Test void conflictOnSecondDateRejectsEntireBatch() {
+        mutableClass();
+        var dates = List.of(term.getStartDate(), term.getStartDate().plusWeeks(1));
+        var room = Room.builder().id(UUID.randomUUID()).name("A101").build();
+        when(rooms.findByName("A101")).thenReturn(Optional.of(room));
+        when(schedules.findConflictCandidates(classId, null, List.of(room.getId()), Set.copyOf(dates)))
+            .thenReturn(List.of(lessonOn(dates.getLast())));
+        assertThrows(IllegalArgumentException.class, () -> service.addLessons(classId,
+            new UniversityService.LessonBatchInput(dates, "A101", 3, 5)));
+        verify(schedules, never()).saveAll(any());
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test void shiftsLessonsTogetherIgnoringDatesVacatedByTheSameSelection() {
+        mutableClass(); actor();
+        var date = term.getStartDate();
+        var first = lessonOn(date);
+        var second = lessonOn(date.plusWeeks(1));
+        var ids = selectLessons(first, second);
+        when(schedules.findConflictCandidates(classId, null, List.of(first.getRoomId(), second.getRoomId()),
+            Set.of(date.plusWeeks(1), date.plusWeeks(2)))).thenReturn(List.of(second));
+        service.updateLessons(classId, new UniversityService.LessonPatchInput(ids, null, 7, null, null, null));
+        assertEquals(date.plusWeeks(1), first.getDate());
+        assertEquals(date.plusWeeks(2), second.getDate());
+        assertEquals(LocalTime.of(7, 0), first.getStartTime());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void changingPeriodsReplacesOrClearsPreviousTimes(boolean configured) {
+        mutableClass(); actor();
+        var lesson = lessonOn(term.getStartDate());
+        var ids = selectLessons(lesson);
+        var slot = LessonTimeSlot.builder().startTiet(4).endTiet(6)
+            .startTime(LocalTime.of(9, 45)).endTime(LocalTime.of(12, 15)).build();
+        if (configured) when(slots.find(4, 6)).thenReturn(Optional.of(slot));
+        service.updateLessons(classId, new UniversityService.LessonPatchInput(ids, term.getEndDate(), null, null, 4, 6));
+        assertEquals(term.getEndDate(), lesson.getDate());
+        assertEquals(4, lesson.getStartTiet());
+        assertEquals(6, lesson.getEndTiet());
+        assertEquals(configured ? slot.getStartTime() : null, lesson.getStartTime());
+        assertEquals(configured ? slot.getEndTime() : null, lesson.getEndTime());
+    }
+
+    @Test void attendanceHistoryBlocksBothEditsAndDeletionForTheWholeSelection() {
+        var first = lessonOn(term.getStartDate());
+        var ids = selectLessons(first, lessonOn(term.getStartDate().plusWeeks(1)));
+        when(schedules.hasAttendanceHistory(ids)).thenReturn(true);
+        assertThrows(IllegalArgumentException.class, () -> service.updateLessons(classId,
+            new UniversityService.LessonPatchInput(ids, null, 1, null, null, null)));
+        assertThrows(IllegalArgumentException.class, () -> service.deleteLessons(classId,
+            new UniversityService.LessonDeleteInput(ids)));
+        assertEquals(term.getStartDate(), first.getDate());
+        verify(schedules, times(2)).hasAttendanceHistory(ids);
+        verify(schedules, never()).saveAll(any());
+        verify(schedules, never()).deleteAll(anyList());
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test void deletesOnlySelectedLessonsWithoutHistory() {
+        mutableClass(); actor();
+        var first = lessonOn(term.getStartDate());
+        var second = lessonOn(term.getEndDate());
+        var ids = selectLessons(first, second);
+        service.deleteLessons(classId, new UniversityService.LessonDeleteInput(ids));
+        verify(schedules).deleteAll(List.of(first, second));
     }
 
     @Test void createsTermWithTrimmedFieldsAndRejectsDuplicates() {
