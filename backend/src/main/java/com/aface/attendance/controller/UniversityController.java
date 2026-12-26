@@ -73,7 +73,22 @@ public class UniversityController {
     @PostMapping("/classes/{id}/lessons")
     public Object addLesson(@PathVariable UUID id, @RequestBody UniversityService.LessonInput input) {
         service.addLesson(id, input);
-        return ApiResponse.success(null);
+        return ApiResponse.success(null, "Đã thêm buổi học");
+    }
+    @PostMapping("/classes/{id}/lessons/batch")
+    public Object addLessons(@PathVariable UUID id, @RequestBody UniversityService.LessonBatchInput input) {
+        service.addLessons(id, input);
+        return ApiResponse.success(null, "Đã thêm " + input.dates().size() + " buổi học");
+    }
+    @PatchMapping("/classes/{id}/lessons")
+    public Object updateLessons(@PathVariable UUID id, @RequestBody UniversityService.LessonPatchInput input) {
+        service.updateLessons(id, input);
+        return ApiResponse.success(null, "Đã cập nhật thời khóa biểu");
+    }
+    @DeleteMapping("/classes/{id}/lessons")
+    public Object deleteLessons(@PathVariable UUID id, @RequestBody UniversityService.LessonDeleteInput input) {
+        service.deleteLessons(id, input);
+        return ApiResponse.success(null, "Đã xóa " + input.scheduleIds().size() + " buổi học");
     }
     @PatchMapping("/classes/{id}/enrollments/{studentId}/withdraw") public Object withdraw(@PathVariable UUID id,@PathVariable UUID studentId,@RequestBody ReasonInput input) { service.withdraw(id,studentId,input.reason(), input.password()); return ApiResponse.success(null); }
     @GetMapping("/classes/{id}/audit") public Object audit(@PathVariable UUID id) { return ApiResponse.success(queries.audit(id)); }

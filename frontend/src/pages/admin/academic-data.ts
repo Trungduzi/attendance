@@ -43,6 +43,7 @@ export type ClassList = {
 };
 export type Lesson = {
   scheduleId: string;
+  scheduleLocked: boolean;
   date: string;
   startTiet: number;
   endTiet: number;

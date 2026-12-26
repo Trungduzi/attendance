@@ -36,7 +36,7 @@ public class UniversityService {
 
     public record TeacherInput(String code, String name,
                                @jakarta.validation.constraints.Email(message = "Email sai định dạng") String email,
-                               String password) {}
+                               String phone, String password) {}
 
     public record GroupInput(String className, String courseYear, boolean confirmTransfer) {}
 
@@ -80,6 +80,7 @@ public class UniversityService {
             throw new IllegalArgumentException("Mã giảng viên chỉ gồm chữ, số, - hoặc _");
         String name = required(input.name(), 255, "Họ tên");
         String email = optional(input.email(), 255, "Email");
+        String phone = Teacher.normalizePhone(input.phone());
         if (teachers.hasHiddenIdentity(code, email))
             throw new IllegalArgumentException("Không thể sử dụng mã hoặc email này");
         if (teachers.existsByCode(code) || users.existsByUsername(code))
@@ -90,7 +91,7 @@ public class UniversityService {
             .email(email).passwordHash(encodeInitialPassword(input.password())).enabled(true).build();
         users.save(user);
         teachers.save(Teacher.builder().id(UUID.randomUUID()).userId(user.getId())
-            .code(code).name(name).email(email).build());
+            .code(code).name(name).email(email).phone(phone).build());
     }
 
     public void createStudent(StudentInput input) {
@@ -192,8 +193,12 @@ public class UniversityService {
     }
 
     public void requireScheduleTerm(UUID termId, LocalDate date) {
-        var term = requireTerm(termId);
-        if (term != null && (date == null || date.isBefore(term.getStartDate()) || date.isAfter(term.getEndDate())))
+        validateLessonDate(requireTerm(termId), date);
+    }
+
+    private static void validateLessonDate(AcademicTerm term, LocalDate date) {
+        if (date == null) throw new IllegalArgumentException("Vui lòng chọn ngày học");
+        if (term != null && (date.isBefore(term.getStartDate()) || date.isAfter(term.getEndDate())))
             throw new IllegalArgumentException("Ngày học phải nằm trong thời gian của học kỳ đã chọn");
     }
 
@@ -284,6 +289,10 @@ public class UniversityService {
     private final LessonTimeSlotService slots;
 
     public record LessonInput(LocalDate date, String room, int startTiet, int endTiet) {}
+    public record LessonBatchInput(List<LocalDate> dates, String room, int startTiet, int endTiet) {}
+    public record LessonPatchInput(List<UUID> scheduleIds, LocalDate date, Integer shiftDays, String room,
+                                   Integer startTiet, Integer endTiet) {}
+    public record LessonDeleteInput(List<UUID> scheduleIds) {}
 
     // Called with the class locked in an open term by settings, directory and import.
     public void changeTeacher(CourseClass cc, UUID teacherId) {
@@ -320,6 +329,7 @@ public class UniversityService {
 
     public void checkNewLesson(Schedule lesson, UUID teacherId) {
         lockTeacher(teacherId);
+        if (lesson.getRoomId() != null) rooms.lockForScheduling(List.of(lesson.getRoomId()));
         checkConflicts(lesson, teacherId, false);
         var classId = lesson.getCourseClassId();
         checkStudentSchedules(classId, enrollments.findByCourseClassId(classId), List.of(lesson));
@@ -359,7 +369,11 @@ public class UniversityService {
     }
 
     private void checkConflicts(Schedule lesson, UUID teacherId, boolean changingTeacher) {
-        for (var other : schedules.findByDate(lesson.getDate())) {
+        checkConflicts(lesson, teacherId, changingTeacher, schedules.findByDate(lesson.getDate()));
+    }
+
+    private void checkConflicts(Schedule lesson, UUID teacherId, boolean changingTeacher, List<Schedule> booked) {
+        for (var other : booked) {
             boolean sameClass = lesson.getCourseClassId().equals(other.getCourseClassId());
             if (changingTeacher && sameClass) continue;
             String range = conflictingRange(lesson, other);
@@ -377,23 +391,141 @@ public class UniversityService {
     }
 
     public void addLesson(UUID id, LessonInput input) {
-        var cc = requireMutableClass(id);
-        int start = input.startTiet(), end = input.endTiet();
-        if (input.date() == null || start < 1 || end < start || end > 20)
-            throw new IllegalArgumentException("Ngày hoặc khoảng tiết không hợp lệ");
-        if (cc.getTermId() != null) requireScheduleTerm(cc.getTermId(), input.date());
-        String roomName = required(input.room(), 255, "Phòng học");
-        var room = rooms.findByName(roomName).orElseGet(() ->
+        addLessons(id, new LessonBatchInput(Collections.singletonList(input.date()),
+            input.room(), input.startTiet(), input.endTiet()));
+    }
+
+    private Room lessonRoom(String name) {
+        var roomName = required(name, 255, "Phòng học");
+        return rooms.findByName(roomName).orElseGet(() ->
             rooms.save(Room.builder().id(UUID.randomUUID()).name(roomName).radiusM(100).build()));
-        var lesson = Schedule.builder().id(UUID.randomUUID()).courseClassId(id).roomId(room.getId())
-            .date(input.date()).startTiet(start).endTiet(end).build();
-        slots.find(start, end).ifPresent(slot -> {
-            lesson.setStartTime(slot.getStartTime());
-            lesson.setEndTime(slot.getEndTime());
-        });
-        checkNewLesson(lesson, cc.getTeacherId());
-        schedules.save(lesson);
-        audit(id, "LESSON_ADDED", input.toString());
+    }
+
+    private LessonTimeSlot lessonSlot(Integer start, Integer end) {
+        if (start == null || end == null || start < 1 || end < start || end > 20)
+            throw new IllegalArgumentException("Tiết bắt đầu và kết thúc phải từ 1 đến 20, theo đúng thứ tự");
+        return slots.find(start, end).orElse(null);
+    }
+
+    private static void setPeriods(Schedule lesson, int start, int end, LessonTimeSlot slot) {
+        lesson.setStartTiet(start);
+        lesson.setEndTiet(end);
+        lesson.setStartTime(slot == null ? null : slot.getStartTime());
+        lesson.setEndTime(slot == null ? null : slot.getEndTime());
+    }
+
+    public void addLessons(UUID id, LessonBatchInput input) {
+        var dates = input.dates();
+        if (dates == null || dates.isEmpty() || dates.size() > 366)
+            throw new IllegalArgumentException("Chọn từ 1 đến 366 ngày học");
+        if (new HashSet<>(dates).size() != dates.size())
+            throw new IllegalArgumentException("Danh sách có ngày học bị lặp");
+        var cc = requireMutableClass(id);
+        var term = requireTerm(cc.getTermId());
+        for (var date : dates) validateLessonDate(term, date);
+        var slot = lessonSlot(input.startTiet(), input.endTiet());
+        var room = lessonRoom(input.room());
+        var lessons = new ArrayList<Schedule>();
+        for (var date : dates) {
+            var lesson = Schedule.builder().courseClassId(id).roomId(room.getId()).date(date).build();
+            setPeriods(lesson, input.startTiet(), input.endTiet(), slot);
+            lessons.add(lesson);
+        }
+        checkLessonBatch(cc, lessons);
+        if (lessons.size() == 1) schedules.save(lessons.getFirst());
+        else schedules.saveAll(lessons);
+        audit(id, "LESSON_ADDED", "Thêm " + describeLessons(lessons) + " · Phòng " + room.getName());
+    }
+
+    private List<Schedule> lockLessons(UUID classId, List<UUID> ids) {
+        if (ids == null || ids.isEmpty() || ids.stream().anyMatch(Objects::isNull))
+            throw new IllegalArgumentException("Vui lòng chọn buổi học");
+        if (new HashSet<>(ids).size() != ids.size())
+            throw new IllegalArgumentException("Danh sách có buổi học bị lặp");
+        // Use the same lock order as attendance opening: lessons first, then term and class.
+        var lessons = schedules.findForUpdate(classId, ids);
+        if (lessons.size() != ids.size())
+            throw new IllegalArgumentException("Có buổi học không còn tồn tại hoặc không thuộc lớp này. Hãy tải lại lịch");
+        if (lessons.stream().anyMatch(Schedule::isTeacherFrozen) || schedules.hasAttendanceHistory(ids))
+            throw new IllegalArgumentException("Không thể sửa hoặc xóa buổi đã có dữ liệu điểm danh, đơn của sinh viên hoặc lịch sử phân công");
+        return lessons;
+    }
+
+    public void updateLessons(UUID id, LessonPatchInput input) {
+        int shift = input.shiftDays() == null ? 0 : input.shiftDays();
+        if (shift < -365 || shift > 365) throw new IllegalArgumentException("Chỉ có thể dịch lịch tối đa 365 ngày");
+        if (input.date() == null && shift == 0 && input.room() == null && input.startTiet() == null && input.endTiet() == null)
+            throw new IllegalArgumentException("Vui lòng chọn thông tin cần thay đổi");
+        var lessons = lockLessons(id, input.scheduleIds());
+        var cc = requireMutableClass(id);
+        if (input.date() != null && (lessons.size() != 1 || input.shiftDays() != null))
+            throw new IllegalArgumentException("Chỉ chọn ngày cụ thể khi sửa một buổi và không dịch lịch");
+
+        var term = requireTerm(cc.getTermId());
+        boolean changePeriods = input.startTiet() != null || input.endTiet() != null;
+        var slot = changePeriods ? lessonSlot(input.startTiet(), input.endTiet()) : null;
+        var room = input.room() == null ? null : lessonRoom(input.room());
+        var proposed = new ArrayList<Schedule>();
+        for (var lesson : lessons) {
+            var date = input.date() != null ? input.date() : lesson.getDate().plusDays(shift);
+            validateLessonDate(term, date);
+            var next = Schedule.builder().id(lesson.getId()).courseClassId(id).date(date)
+                .roomId(room == null ? lesson.getRoomId() : room.getId())
+                .startTiet(lesson.getStartTiet()).endTiet(lesson.getEndTiet())
+                .startTime(lesson.getStartTime()).endTime(lesson.getEndTime()).build();
+            if (changePeriods) setPeriods(next, input.startTiet(), input.endTiet(), slot);
+            proposed.add(next);
+        }
+        checkLessonBatch(cc, proposed);
+        var before = describeLessons(lessons);
+        for (int i = 0; i < lessons.size(); i++) {
+            var lesson = lessons.get(i);
+            var next = proposed.get(i);
+            lesson.setDate(next.getDate());
+            lesson.setRoomId(next.getRoomId());
+            if (changePeriods) setPeriods(lesson, input.startTiet(), input.endTiet(), slot);
+        }
+        schedules.saveAll(lessons);
+        audit(id, "LESSON_UPDATED", "Sửa " + before + " → " + describeLessons(lessons)
+            + (room == null ? "" : " · Phòng " + room.getName()));
+    }
+
+    public void deleteLessons(UUID id, LessonDeleteInput input) {
+        var lessons = lockLessons(id, input.scheduleIds());
+        requireMutableClass(id);
+        schedules.deleteAll(lessons);
+        audit(id, "LESSON_DELETED", "Xóa " + describeLessons(lessons));
+    }
+
+    private void checkLessonBatch(CourseClass cc, List<Schedule> proposed) {
+        lockTeacher(cc.getTeacherId());
+        var roomIds = proposed.stream().map(Schedule::getRoomId).filter(Objects::nonNull).distinct().toList();
+        if (!roomIds.isEmpty()) rooms.lockForScheduling(roomIds);
+        var replaced = new HashSet<UUID>();
+        var byDate = new HashMap<LocalDate, List<Schedule>>();
+        for (var lesson : proposed) {
+            if (lesson.getId() != null) replaced.add(lesson.getId());
+            byDate.computeIfAbsent(lesson.getDate(), date -> new ArrayList<>());
+        }
+        // Compare the final timetable, not intermediate positions while shifting several lessons.
+        var candidates = schedules.findConflictCandidates(cc.getId(), cc.getTeacherId(), roomIds, byDate.keySet());
+        for (var other : candidates) {
+            if (!replaced.contains(other.getId())) byDate.get(other.getDate()).add(other);
+        }
+        for (var lesson : proposed) {
+            var booked = byDate.get(lesson.getDate());
+            checkConflicts(lesson, cc.getTeacherId(), false, booked);
+            booked.add(lesson);
+        }
+        checkStudentSchedules(cc.getId(), enrollments.findByCourseClassId(cc.getId()), proposed);
+    }
+
+    private static String describeLessons(List<Schedule> lessons) {
+        var details = new StringJoiner(", ");
+        for (var lesson : lessons) {
+            details.add(lesson.getDate() + " (tiết " + lesson.getStartTiet() + "–" + lesson.getEndTiet() + ")");
+        }
+        return lessons.size() + " buổi học · " + details;
     }
 
     public List<Map<String, String>> withdrawn(UUID id) {

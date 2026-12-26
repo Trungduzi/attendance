@@ -7,7 +7,13 @@ import { createRoot } from "react-dom/client";
 
 import AcademicClassDetailPage from "./academic-class-detail";
 
-jest.mock("@/services/api/axios", () => ({ get: jest.fn(), request: jest.fn(), patch: jest.fn() }));
+jest.mock("@/services/api/axios", () => ({
+  get: jest.fn(),
+  request: jest.fn(),
+  patch: jest.fn(),
+  post: jest.fn(),
+  delete: jest.fn()
+}));
 jest.mock("react-router-dom", () => ({
   Link: "a",
   useParams: () => ({ id: "1" }),
@@ -44,7 +50,7 @@ let root: ReturnType<typeof createRoot>;
 let client: QueryClient;
 
 const button = (text: string, parent: ParentNode = container) =>
-  Array.from(parent.querySelectorAll("button")).find((b) => b.textContent === text);
+  Array.from(parent.querySelectorAll("button")).find((b) => b.textContent?.trim() === text);
 
 async function clickAndRefresh(target: HTMLButtonElement) {
   await act(async () => target.click());
@@ -101,7 +107,7 @@ test("changing the teacher preserves the teacher of past lessons and keeps lesso
   expect(container.querySelector("header")?.textContent).toContain(teachers[1].name);
   expect(container.querySelector("tbody")?.textContent).toContain(teachers[0].name);
   act(() => button("Thêm buổi học")!.click());
-  expect(container.querySelector('input[name="date"]')).not.toBeNull();
+  expect(document.querySelector('[role="dialog"] input[name="date"]')).not.toBeNull();
 });
 
 test("ending and reopening a class each require confirmation and refresh the available actions", async () => {
@@ -138,4 +144,86 @@ test("locking the term closes open settings and prevents all class changes", asy
   expect(button("Kết thúc lớp")).toBeUndefined();
   expect(button("Mở lại lớp")).toBeUndefined();
   expect(container.textContent).not.toContain("Nhập thời khóa biểu");
+});
+
+async function showLessons() {
+  const lessons = [
+    ...detail.lessons,
+    { scheduleId: "locked", date: "2026-06-01", scheduleLocked: true },
+    { scheduleId: "a", date: "2026-06-08", roomName: "A1", startTiet: 1, endTiet: 3 },
+    { scheduleId: "b", date: "2026-06-15", roomName: "A2", startTiet: 4, endTiet: 6 }
+  ];
+  await act(async () => {
+    client.setQueryData(key, { ...detail, lessons });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+const lessonForm = () => document.querySelector<HTMLFormElement>('[role="dialog"] form')!;
+function fill(name: string, value: string) {
+  const input = lessonForm().querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+test("select all only deletes the editable lessons after confirmation", async () => {
+  await showLessons();
+  expect(container.querySelectorAll('tbody input[type="checkbox"]')).toHaveLength(2);
+  act(() => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  act(() => button("Xóa")!.click());
+  expect(api.delete).not.toHaveBeenCalled();
+  expect(lessonForm().querySelectorAll("li")).toHaveLength(2);
+  await clickAndRefresh(button("Xóa 2 buổi", lessonForm())!);
+  expect(api.delete).toHaveBeenCalledWith("/admin/academic/classes/1/lessons", {
+    data: { scheduleIds: ["a", "b"] },
+    silent: true
+  });
+});
+
+test("editing the room of all lessons preserves their different dates and periods", async () => {
+  await showLessons();
+  act(() => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  act(() => button("Sửa")!.click());
+  fill("room", "B101");
+  await clickAndRefresh(button("Lưu 2 buổi", lessonForm())!);
+  expect(api.patch).toHaveBeenCalledWith(
+    "/admin/academic/classes/1/lessons",
+    { scheduleIds: ["a", "b"], room: "B101" },
+    { silent: true }
+  );
+});
+
+test("single lesson editing pre-fills the selected day and preserves the form on conflicts", async () => {
+  await showLessons();
+  jest.mocked(api.patch).mockRejectedValueOnce(new Error("Trùng lịch phòng"));
+  act(() => container.querySelector<HTMLButtonElement>('button[aria-label^="Sửa buổi"]')!.click());
+  expect(new FormData(lessonForm()).get("date")).toBe("2026-06-08");
+  fill("date", "2026-06-11");
+  await clickAndRefresh(button("Lưu buổi học", lessonForm())!);
+  expect(api.patch).toHaveBeenCalledWith(
+    "/admin/academic/classes/1/lessons",
+    { scheduleIds: ["a"], date: "2026-06-11" },
+    { silent: true }
+  );
+  expect(lessonForm().querySelector('[role="alert"]')?.textContent).toContain("Trùng lịch phòng");
+  expect(new FormData(lessonForm()).get("date")).toBe("2026-06-11");
+});
+
+test("weekly creation includes each selected weekday through the last day", async () => {
+  act(() => button("Thêm buổi học")!.click());
+  act(() => button("Lặp hằng tuần", lessonForm())!.click());
+  fill("date", "2026-06-01");
+  fill("until", "2026-06-08");
+  act(() => button("T4", lessonForm())!.click());
+  fill("room", "B101");
+  fill("startTiet", "1");
+  fill("endTiet", "3");
+  await clickAndRefresh(button("Lưu 3 buổi", lessonForm())!);
+  expect(api.post).toHaveBeenCalledWith(
+    "/admin/academic/classes/1/lessons/batch",
+    { dates: ["2026-06-01", "2026-06-03", "2026-06-08"], room: "B101", startTiet: 1, endTiet: 3 },
+    { silent: true }
+  );
 });

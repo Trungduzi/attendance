@@ -85,6 +85,9 @@ function TeacherDialog({ close }: { close: () => void }) {
             <Field label="Email (tùy chọn)" id="teacher-email">
               <Input id="teacher-email" placeholder="ten@truong.edu.vn" name="email" type="email" maxLength={255} />
             </Field>
+            <Field label="Số điện thoại (tùy chọn)" id="teacher-phone">
+              <Input id="teacher-phone" name="phone" type="tel" maxLength={30} />
+            </Field>
             <Field label="Mật khẩu ban đầu" id="teacher-password">
               <Input
                 id="teacher-password"

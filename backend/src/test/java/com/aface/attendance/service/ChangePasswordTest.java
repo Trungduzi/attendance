@@ -20,7 +20,7 @@ class ChangePasswordTest {
     final User user = User.builder().id(UUID.randomUUID()).enabled(true).role("STUDENT")
             .passwordHash(encoder.encode("old-password")).build();
 
-    @ParameterizedTest @ValueSource(strings = {"STUDENT","TEACHER"})
+    @ParameterizedTest @ValueSource(strings = {"STUDENT","TEACHER","ADMIN"})
     void changesOwnPassword(String role) {
         user.setRole(role);
         when(users.changePassword(eq(user.getId()), eq(0), anyString(), any())).thenReturn(1);
@@ -38,7 +38,7 @@ class ChangePasswordTest {
         assertThrows(IllegalArgumentException.class, () -> service.changePassword(user,"wrong","new-password"));
         for (String invalid : new String[]{"short","old-password"," ".repeat(10),"ệ".repeat(25)})
             assertThrows(IllegalArgumentException.class, () -> service.changePassword(user,"old-password",invalid));
-        user.setRole("ADMIN");
+        user.setRole("UNKNOWN");
         assertThrows(ResponseStatusException.class, () -> service.changePassword(user,"old-password","new-password"));
         verifyNoInteractions(users);
     }

@@ -1,0 +1,43 @@
+@container workspace (max-width: 48rem) {
+  [data-directory="teachers"] {
+    &,
+    tbody {
+      display: block;
+    }
+
+    thead {
+      @apply sr-only;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      padding-bottom: 0.75rem;
+    }
+
+    td {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    td:last-child {
+      grid-area: 1 / 2;
+    }
+
+    td[data-label] {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: min(44%, 9rem) minmax(0, 1fr);
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.25rem var(--panel-inset);
+    }
+
+    td[data-label]::before {
+      content: attr(data-label);
+      font-weight: 600;
+      font-size: 0.75rem;
+    }
+  }
+}

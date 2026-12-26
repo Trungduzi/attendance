@@ -1,6 +1,7 @@
 package com.aface.attendance.controller;
 
 import com.aface.attendance.dto.response.ApiResponse;
+import com.aface.attendance.entity.Teacher;
 import com.aface.attendance.entity.User;
 import com.aface.attendance.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -10,13 +11,17 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/admin/directory")
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminDirectoryController {
+    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private final StudentRepository students;
     private final TeacherRepository teachers;
     private final CourseClassRepository courseClasses;
@@ -48,10 +53,23 @@ public class AdminDirectoryController {
 
     @GetMapping("/teachers")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> teacherList() {
-        var data = teachers.findAll().stream().map(t -> Map.<String, Object>of(
-                "id", t.getId().toString(), "code", t.getCode(), "name", t.getName(), "email", Optional.ofNullable(t.getEmail()).orElse(""),
-                "classCount", courseClasses.findAll().stream().filter(c -> t.getId().equals(c.getTeacherId())).count())).toList();
+        var byTeacher = courseClasses.allTeacherAssignments(LocalDate.now(ZONE)).stream()
+                .collect(Collectors.groupingBy(row -> (UUID) row.get("teacherId")));
+        var data = teachers.findAll().stream()
+                .map(t -> teacherProfile(t, byTeacher.getOrDefault(t.getId(), List.of()))).toList();
         return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    private Map<String, Object> teacherProfile(Teacher teacher, List<Map<String, Object>> assignments) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", teacher.getId().toString());
+        data.put("code", teacher.getCode());
+        data.put("name", teacher.getName());
+        data.put("email", Objects.toString(teacher.getEmail(), ""));
+        data.put("phone", teacher.getPhone());
+        data.put("classCount", assignments.size());
+        data.put("assignments", assignments);
+        return data;
     }
 
     @GetMapping("/classes")
@@ -73,7 +91,7 @@ public class AdminDirectoryController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", s.getId().toString()); data.put("mssv", s.getMssv()); data.put("name", s.getName());
         data.put("className", Optional.ofNullable(s.getClassName()).orElse("")); data.put("courseYear", Optional.ofNullable(s.getCourseYear()).orElse(""));
-        data.put("email", Optional.ofNullable(s.getEmail()).orElse("")); var classes = courseClasses.studentClasses(id, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
+        data.put("email", Optional.ofNullable(s.getEmail()).orElse("")); var classes = courseClasses.studentClasses(id, LocalDate.now(ZONE));
         data.put("enrollmentCount", classes.size());
         data.put("assignments", classes);
         if (s.getUserId() != null) users.findById(s.getUserId()).ifPresent(user -> { data.put("username", user.getUsername()); data.put("enabled", user.getEnabled()); });
@@ -83,11 +101,7 @@ public class AdminDirectoryController {
     @GetMapping("/teachers/{id}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> teacher(@PathVariable UUID id) {
         var t = teachers.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy giảng viên"));
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("id", t.getId().toString()); data.put("code", t.getCode()); data.put("name", t.getName()); data.put("email", Optional.ofNullable(t.getEmail()).orElse(""));
-        var assignments = courseClasses.teacherAssignments(id, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
-        data.put("classCount", assignments.size());
-        data.put("assignments", assignments);
+        var data = teacherProfile(t, courseClasses.teacherAssignments(id, LocalDate.now(ZONE)));
         if (t.getUserId() != null) users.findById(t.getUserId()).ifPresent(user -> { data.put("username", user.getUsername()); data.put("enabled", user.getEnabled()); });
         return ResponseEntity.ok(ApiResponse.success(data));
     }
@@ -116,7 +130,10 @@ public class AdminDirectoryController {
     @Transactional
     public ResponseEntity<ApiResponse<Map<String, Object>>> updateTeacher(@PathVariable UUID id, @RequestBody Map<String, String> body) {
         var t = teachers.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy giảng viên"));
-        t.setName(value(body, "name")); t.setEmail(blank(value(body, "email"))); teachers.save(t);
+        t.setName(value(body, "name"));
+        t.setEmail(blank(value(body, "email")));
+        if (body.containsKey("phone")) t.setPhone(Teacher.normalizePhone(body.get("phone")));
+        teachers.save(t);
         return ResponseEntity.ok(ApiResponse.success(Map.of("id", t.getId().toString()), "Đã lưu thông tin giảng viên"));
     }
 
