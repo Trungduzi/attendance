@@ -191,7 +191,7 @@ export function PortalLayout({ children, nav, portalLabel, roleLabel }: PortalLa
             </div>
           </>
         )}
-        {(user?.role === "TEACHER" || user?.role === "STUDENT") && <ChangePassword />}
+        {(user?.role === "ADMIN" || user?.role === "TEACHER" || user?.role === "STUDENT") && <ChangePassword />}
         <button
           type="button"
           onClick={handleLogout}

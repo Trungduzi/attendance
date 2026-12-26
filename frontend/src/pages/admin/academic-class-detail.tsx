@@ -1,6 +1,6 @@
 import { useDeferredValue, useState } from "react";
 
-import { formatSchoolDate, teacherApi, useLessonClock } from "@/pages/teacher/teacher-data";
+import { formatSchoolDate } from "@/pages/teacher/teacher-data";
 import { ErrorNotice } from "@/pages/teacher/teacher-ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CircleCheck, Download, RotateCcw, Settings2 } from "lucide-react";
@@ -20,11 +20,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
-import { LessonForm, Restore } from "../roster-tools";
+import { Restore } from "../roster-tools";
 import { AcademicClassForm } from "./academic-class-form";
 import {
   type ClassItem,
-  type Lesson,
   type RosterStudent,
   academicApi,
   academicRoot,
@@ -34,7 +33,7 @@ import {
   termLabel,
   useAcademicClass
 } from "./academic-data";
-import { AcademicReconcile } from "./academic-reconcile";
+import { AcademicLessons } from "./academic-lessons";
 import { AcademicSession } from "./academic-session";
 import { AcademicEmpty, AcademicStats, Field, Pager } from "./academic-ui";
 import { AddStudent } from "./add-student";
@@ -81,7 +80,11 @@ function ClassCompletion({ item, refresh }: { item: ClassItem; refresh: () => Pr
   const action = item.archived ? "Mở lại lớp" : "Kết thúc lớp";
   const change = useMutation({
     mutationFn: () =>
-      academicApi.patch(`${academicRoot}/classes/${item.id}/completion`, { completed: !item.archived }, { silent: true }),
+      academicApi.patch(
+        `${academicRoot}/classes/${item.id}/completion`,
+        { completed: !item.archived },
+        { silent: true }
+      ),
     onSuccess: async () => {
       await Promise.all([refresh(), client.invalidateQueries({ queryKey: ["admin", "directory"] })]);
       setConfirming(false);
@@ -136,12 +139,10 @@ export default function AcademicClassDetailPage() {
   const search = useDeferredValue(q);
   const [page, setPage] = useState(0);
   const detail = useAcademicClass(id, search, page);
-  const { today, hasEnded } = useLessonClock(detail.data?.lessons);
   const client = useQueryClient();
   const [withdrawing, setWithdrawing] = useState<RosterStudent | null>(null);
   const [password, setPassword] = useState("");
   const [reason, setReason] = useState("");
-  const [reconciling, setReconciling] = useState<Lesson | null>(null);
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: ["academic"] });
     await client.invalidateQueries({ queryKey: ["teacher"] });
@@ -167,13 +168,6 @@ export default function AcademicClassDetailPage() {
       (await academicApi.get<Blob>(`${academicRoot}/classes/${id}/export`, { responseType: "blob" })).data,
     onSuccess: (blob) => saveBlob(blob, `diem-danh-lop-${detail.data?.courseClass.code}.xlsx`)
   });
-  const open = useMutation({
-    mutationFn: (scheduleId: string) => teacherApi.create(scheduleId),
-    onSuccess: async (session) => {
-      await refresh();
-      setParams({ tab: "sessions", sessionId: session.sessionId });
-    }
-  });
   const audit = useQuery({
     queryKey: ["academic", "audit", id],
     queryFn: async () =>
@@ -198,7 +192,7 @@ export default function AcademicClassDetailPage() {
   const selectedLesson = lessons.find((l) => l.sessionId === selectedSession);
   const selectSession = (sessionId: string) => setParams({ tab: "sessions", sessionId });
   return (
-    <div className="workspace-page">
+    <div className={`workspace-page ${tab === "sessions" ? "pb-14" : ""}`}>
       <Link
         to="/admin/course-classes"
         className="inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-slate-500 hover:text-primary"
@@ -249,7 +243,6 @@ export default function AcademicClassDetailPage() {
         </div>
       )}
       {exportFile.isError && <ErrorNotice error={exportFile.error} />}{" "}
-      {open.isError && <ErrorNotice error={open.error} />}
       <nav aria-label="Các phần quản lý lớp" className="flex flex-wrap border-b">
         {[
           ["roster", "Danh sách sinh viên"],
@@ -455,98 +448,14 @@ export default function AcademicClassDetailPage() {
       )}
       {tab === "sessions" && (
         <>
-          <section className="workspace-panel overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
-              <h2 className="font-semibold">
-                Các buổi học <span className="ml-1 text-slate-400">({lessons.length})</span>
-              </h2>
-              {!locked && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <LessonForm root={academicRoot + "/classes/" + id} refresh={refresh} />
-                  <Button asChild>
-                    <Link to={`/admin/import-timetable${cc.termId ? `?termId=${cc.termId}` : ""}`}>
-                      Nhập thời khóa biểu
-                    </Link>
-                  </Button>
-                </div>
-              )}
-            </div>
-            {!lessons.length ? (
-              <AcademicEmpty>
-                Chưa có buổi học.{!locked && " Bạn có thể thêm buổi học hoặc nhập thời khóa biểu."}
-              </AcademicEmpty>
-            ) : (
-              <div className="max-h-[420px] overflow-auto">
-                <table className="w-full min-w-[800px] text-left text-sm">
-                  <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500">
-                    <tr>
-                      <th className="p-4">Ngày học</th>
-                      <th className="p-4">Tiết · Phòng</th>
-                      <th className="p-4">Giảng viên</th>
-                      <th className="p-4">Trạng thái</th>
-                      <th className="p-4">Có mặt / vắng</th>
-                      <th className="p-4">Chi tiết</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lessons.map((l) => (
-                      <tr
-                        key={l.scheduleId}
-                        className={`border-t ${selectedSession === l.sessionId && l.sessionId ? "bg-brand-50/60" : ""}`}
-                      >
-                        <td className="p-4 font-semibold">{formatSchoolDate(l.date)}</td>
-                        <td className="p-4">
-                          {l.startTiet}–{l.endTiet} · {l.roomName || "—"}
-                        </td>
-                        <td className="p-4">{l.teacherName || "—"}</td>
-                        <td className="p-4">
-                          <span
-                            className={`text-xs ${l.status === "OPEN" ? "text-emerald-700" : !l.status && l.date < today ? "text-amber-800" : "text-slate-500"}`}
-                          >
-                            {l.status === "OPEN"
-                              ? "Đang điểm danh"
-                              : l.status === "CLOSED"
-                                ? "Đã chốt"
-                                : l.date < today
-                                  ? "Đã qua · Chưa mở phiên"
-                                  : "Chưa mở phiên"}
-                          </span>
-                        </td>
-                        <td className="p-4 tabular-nums">
-                          {l.sessionId ? `${l.presentCount} / ${l.status === "CLOSED" ? l.absentCount : "—"}` : "—"}
-                        </td>
-                        <td className="p-4">
-                          {l.sessionId ? (
-                            <Button variant="outline" onClick={() => selectSession(l.sessionId!)}>
-                              Xem kết quả
-                            </Button>
-                          ) : l.date === today && hasEnded(l) ? (
-                            <span className="text-xs text-slate-500">Đã hết giờ học</span>
-                          ) : l.date === today && !l.endTime ? (
-                            <span className="text-xs text-slate-500">Chưa có khung giờ</span>
-                          ) : l.date === today && !locked ? (
-                            <Button
-                              variant="outline"
-                              disabled={open.isPending}
-                              onClick={() => open.mutate(l.scheduleId)}
-                            >
-                              Mở điểm danh
-                            </Button>
-                          ) : l.date < today ? (
-                            <Button variant="outline" onClick={() => setReconciling(l)}>
-                              Điểm danh bổ sung
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-slate-400">Theo lịch học</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          <AcademicLessons
+            key={id + String(locked)}
+            courseClass={cc}
+            lessons={lessons}
+            selectedSession={selectedSession}
+            selectSession={selectSession}
+            refresh={refresh}
+          />
           {selectedLesson?.sessionId && (
             <AcademicSession key={selectedLesson.sessionId} id={selectedLesson.sessionId} locked={locked} />
           )}
@@ -557,7 +466,7 @@ export default function AcademicClassDetailPage() {
           <div className="border-b p-5">
             <h2 className="font-semibold">Lịch sử thay đổi</h2>
             <p className="mt-1 text-xs text-slate-500">
-              200 thay đổi gần nhất: đăng ký học, thiết lập lớp và điều chỉnh điểm danh.
+              200 thay đổi gần nhất về lớp học, thời khóa biểu và điểm danh.
             </p>
           </div>
           {audit.isError ? (
@@ -579,14 +488,6 @@ export default function AcademicClassDetailPage() {
             </div>
           )}
         </section>
-      )}
-      {reconciling && (
-        <AcademicReconcile
-          classId={id}
-          lesson={reconciling}
-          onClose={() => setReconciling(null)}
-          onSaved={selectSession}
-        />
       )}
       {withdrawing && (
         <Dialog

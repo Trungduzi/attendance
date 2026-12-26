@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 import { AddStudent } from "./add-student";
+import type { Assignment } from "./directory-assignments";
 import { StudentGroupFilters } from "./student-group-filters";
 
-type Column = { key: string; label: string };
+type DirectoryRow = Record<string, unknown> & { assignments?: Assignment[] };
+type Column = { key: string; label: string; render?: (row: DirectoryRow) => ReactNode };
 export function DirectoryTable({
   title,
   description,
@@ -54,16 +56,21 @@ export function DirectoryTable({
           : undefined
       });
       const rows = data.data ?? data;
-      return Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [];
+      return Array.isArray(rows) ? (rows as DirectoryRow[]) : [];
     }
   });
-  const filtered = useMemo(
-    () =>
-      (directory.data ?? []).filter(
-        (row) => isStudentDirectory || Object.values(row).join(" ").toLowerCase().includes(query.trim().toLowerCase())
-      ),
-    [directory.data, query, isStudentDirectory]
-  );
+  const filtered = useMemo(() => {
+    const rows = directory.data ?? [];
+    const term = query.trim().toLowerCase();
+    if (isStudentDirectory || !term) return rows;
+    return rows.filter((row) =>
+      [row.name, row[codeKey], row.email, row.phone].some((value) =>
+        String(value ?? "")
+          .toLowerCase()
+          .includes(term)
+      )
+    );
+  }, [directory.data, query, isStudentDirectory, codeKey]);
 
   return (
     <div className="workspace-page">
@@ -101,11 +108,15 @@ export function DirectoryTable({
             <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
             <Input
               type="search"
-              aria-label={isStudentDirectory ? "Tìm sinh viên theo tên, MSSV, email hoặc lớp" : "Tìm kiếm danh mục"}
+              aria-label={
+                isStudentDirectory
+                  ? "Tìm sinh viên theo tên, MSSV, email hoặc lớp"
+                  : "Tìm giảng viên theo tên, mã, email hoặc số điện thoại"
+              }
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className="pl-10"
-              placeholder={isStudentDirectory ? "Nhập tên, MSSV, email hoặc lớp" : "Tìm theo tên, mã hoặc email"}
+              placeholder={isStudentDirectory ? "Nhập tên, MSSV, email hoặc lớp" : "Tìm tên, mã, email hoặc SĐT"}
             />
           </div>
         </div>
@@ -118,7 +129,7 @@ export function DirectoryTable({
           </p>
         )}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13px]">
+          <table className="w-full text-left text-[13px]" data-directory={isStudentDirectory ? "students" : "teachers"}>
             <thead className="bg-muted text-xs font-semibold text-slate-600">
               <tr>
                 <th scope="col" className="whitespace-nowrap px-(--panel-inset) py-3.5">
@@ -151,8 +162,12 @@ export function DirectoryTable({
                       </Link>
                     </td>
                     {columns.map((column) => (
-                      <td key={column.key} className="whitespace-nowrap px-4 py-2.5 text-slate-600">
-                        {String(row[column.key] ?? "—")}
+                      <td
+                        key={column.key}
+                        data-label={column.label}
+                        className="whitespace-nowrap px-4 py-2.5 text-slate-600"
+                      >
+                        {column.render ? column.render(row) : String(row[column.key] ?? "—")}
                       </td>
                     ))}
                     <td className="pr-3 text-right">

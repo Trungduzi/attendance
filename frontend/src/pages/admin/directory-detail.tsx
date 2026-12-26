@@ -7,13 +7,10 @@ import { toast } from "sonner";
 
 import { FormActions } from "@/components/common/page-sections";
 
+import { type Assignment, assignmentGroup } from "./directory-assignments";
 import { StudentFaceReference } from "./student-face-reference";
 
 type Kind = "students" | "teachers" | "classes";
-type Assignment = {
-  id: string; code: string; courseName: string; academicYear: string | null; term: string | null;
-  state: "ACTIVE" | "UPCOMING" | "NO_SCHEDULE" | "COMPLETED";
-};
 type RecordData = Record<string, string | number | boolean | Assignment[] | undefined> & { assignments?: Assignment[] };
 
 const config: Record<
@@ -40,6 +37,7 @@ const config: Record<
       { key: "code", label: "Mã GV", editable: false },
       { key: "name", label: "Họ tên", editable: true },
       { key: "email", label: "Email", editable: true },
+      { key: "phone", label: "Số điện thoại", editable: true },
       { key: "username", label: "Tài khoản đăng nhập", editable: false },
       { key: "classCount", label: "Số lớp phụ trách", editable: false }
     ]
@@ -174,6 +172,8 @@ function DirectoryDetailForm() {
             <label key={field.key} className="block text-xs font-medium text-slate-700">
               {field.label}
               <input
+                type={field.key === "phone" ? "tel" : "text"}
+                maxLength={field.key === "phone" ? 30 : undefined}
                 value={String(data?.[field.key] ?? "")}
                 disabled={!field.editable}
                 onChange={(event) => setData({ ...data, [field.key]: event.target.value })}
@@ -197,7 +197,7 @@ function DirectoryDetailForm() {
       {data.assignments && (
         <div className="mt-6 grid items-start gap-4 lg:grid-cols-2">
           {[false, true].map((completed) => {
-            const rows = data.assignments!.filter((item) => (item.state === "COMPLETED") === completed);
+            const rows = assignmentGroup(data.assignments!, completed);
             const title = kind === "students"
               ? (completed ? "Lớp đã học" : "Lớp đang theo học")
               : (completed ? "Lớp đã phụ trách" : "Lớp đang phụ trách");

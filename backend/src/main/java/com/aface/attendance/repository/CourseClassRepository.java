@@ -29,8 +29,8 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
 
     List<CourseClass> findByCodeAndArchivedFalse(String code);
 
-    String ASSIGNMENT_SELECT = """
-            SELECT cast(cc.id as text) AS id, cc.code, c.name AS "courseName",
+    String ASSIGNMENT_FIELDS_FROM = """
+            cast(cc.id as text) AS id, cc.code, c.name AS "courseName",
                    t.name AS term, t.academic_year AS "academicYear",
                    CASE WHEN cc.archived OR coalesce(t.closed, false) OR t.end_date < :today
                              OR max(s.date) < :today THEN 'COMPLETED'
@@ -47,22 +47,35 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
             ORDER BY t.start_date DESC NULLS LAST, c.name, cc.code
             """;
 
-    @Query(value = """
-            SELECT * FROM (
-            """ + ASSIGNMENT_SELECT + """
-            WHERE cc.teacher_id = :teacherId AND NOT cc.import_rolled_back
+    String TEACHER_ASSIGNMENTS = """
+            SELECT cc.teacher_id AS "teacherId",
+            """ + ASSIGNMENT_FIELDS_FROM + """
+            WHERE cc.teacher_id IS NOT NULL AND NOT cc.import_rolled_back
             GROUP BY cc.id, c.name, t.id
             UNION ALL
-            SELECT cast(cc.id as text), cc.code, c.name, t.name, t.academic_year, 'COMPLETED'
+            SELECT DISTINCT s.lesson_teacher_id, cast(cc.id as text), cc.code,
+                   c.name, t.name, t.academic_year, 'COMPLETED'
             FROM course_classes cc JOIN courses c ON c.id = cc.course_id
             LEFT JOIN academic_terms t ON t.id = cc.term_id
-            WHERE cc.teacher_id IS DISTINCT FROM :teacherId AND NOT cc.import_rolled_back
-              AND EXISTS (SELECT 1 FROM schedules s WHERE s.course_class_id = cc.id AND s.lesson_teacher_id = :teacherId)
-            ) assignments ORDER BY "academicYear" DESC NULLS LAST, "courseName", code
+            JOIN schedules s ON s.course_class_id = cc.id
+            WHERE s.lesson_teacher_id IS NOT NULL AND cc.teacher_id IS DISTINCT FROM s.lesson_teacher_id
+              AND NOT cc.import_rolled_back
+            """;
+
+    @Query(value = """
+            SELECT id, code, "courseName", term, "academicYear", state FROM (
+            """ + TEACHER_ASSIGNMENTS + """
+            ) assignments WHERE "teacherId" = :teacherId
+            ORDER BY "academicYear" DESC NULLS LAST, "courseName", code
             """, nativeQuery = true)
     List<Map<String, Object>> teacherAssignments(UUID teacherId, java.time.LocalDate today);
 
-    @Query(value = ASSIGNMENT_SELECT + """
+    @Query(value = TEACHER_ASSIGNMENTS + """
+            ORDER BY "academicYear" DESC NULLS LAST, "courseName", code
+            """, nativeQuery = true)
+    List<Map<String, Object>> allTeacherAssignments(java.time.LocalDate today);
+
+    @Query(value = "SELECT " + ASSIGNMENT_FIELDS_FROM + """
             JOIN enrollments e ON e.course_class_id = cc.id
             WHERE e.student_id = :studentId AND e.status = 'ACTIVE' AND NOT cc.import_rolled_back
             """ + ASSIGNMENT_GROUP_ORDER, nativeQuery = true)

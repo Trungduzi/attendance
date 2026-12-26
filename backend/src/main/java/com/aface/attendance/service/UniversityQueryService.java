@@ -100,7 +100,10 @@ public class UniversityQueryService {
         var cc = rows(CLASS_SELECT + " where c.id=:classId", p);
         if (cc.isEmpty()) throw new IllegalArgumentException("Không tìm thấy lớp học phần");
         var lessons = rows("with latest as (" + LATEST + ") " + """
-            select sc.id schedule_id, sc.date, sc.start_tiet, sc.end_tiet, sc.end_time, r.name room_name,
+            select sc.id schedule_id, sc.date, sc.start_tiet, sc.end_tiet, sc.start_time, sc.end_time, r.name room_name,
+              (sc.teacher_frozen or s.id is not null
+                or exists(select 1 from attendance_requests ar where ar.schedule_id=sc.id)
+                or exists(select 1 from face_scan_sessions fs where fs.schedule_id=sc.id)) schedule_locked,
               case when sc.teacher_frozen then sc.lesson_teacher_name else t.name end teacher_name,
               s.id session_id, s.status, s.roster_frozen,
               (select count(*) from attendance_records ar where ar.session_id=s.id and ar.status in ('PRESENT','LATE')) present_count,

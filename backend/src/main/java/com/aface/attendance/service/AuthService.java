@@ -20,7 +20,7 @@ public class AuthService {
     @org.springframework.transaction.annotation.Transactional
     public void changePassword(User user, String current, String next) {
         if (user == null || !Boolean.TRUE.equals(user.getEnabled())
-                || !("STUDENT".equals(user.getRole()) || "TEACHER".equals(user.getRole()))) {
+                || !("STUDENT".equals(user.getRole()) || "TEACHER".equals(user.getRole()) || "ADMIN".equals(user.getRole()))) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Tài khoản không được phép đổi mật khẩu tại đây.");
         }
