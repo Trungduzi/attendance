@@ -161,7 +161,6 @@ export function AcademicReconcile({
                         const selected = (statuses[id] ?? "PRESENT") === status;
                         return (
                           <label key={status} className="relative">
-                            {/* Keep the focus target inside its row when the roster scrolls. */}
                             <input
                               type="radio"
                               className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default"

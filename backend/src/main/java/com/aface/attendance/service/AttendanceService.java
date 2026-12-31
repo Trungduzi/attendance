@@ -137,7 +137,6 @@ public class AttendanceService {
     private AttendanceContext validateAttempt(UUID scheduleId, String qrToken, UUID authorizedSessionId,
             Double lat, Double lng, Boolean isMockLocation, boolean lockSession) {
         if (scheduleId == null) throw new IllegalArgumentException("Vui lòng chọn buổi học trước khi điểm danh");
-        // 1. QR/Session - docx:5.4 bước 1
         UUID sessionId = authorizedSessionId;
         if (sessionId == null) {
             try { sessionId = qrTokenUtil.validateAndGetSessionId(qrToken); }
@@ -154,7 +153,6 @@ public class AttendanceService {
                 || !session.getQrExpiresAt().isAfter(java.time.Instant.now()))) {
             throw new IllegalArgumentException("Mã điểm danh đã hết hạn hoặc được thay mới. Vui lòng dùng mã đang hiển thị.");
         }
-        // 2. Enrollment - docx:5.4 bước 2
         UUID studentId = getCurrentStudentId();
         if (studentId == null) throw new IllegalArgumentException("Không xác định được sinh viên");
         var student = studentRepo.findById(studentId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sinh viên"));
@@ -167,9 +165,7 @@ public class AttendanceService {
             throw new IllegalArgumentException("Giảng viên đã điều chỉnh kết quả điểm danh. Vui lòng liên hệ giảng viên.");
         if (previous != null && !"ABSENT".equals(previous.getStatus()) && !retry)
             throw new IllegalArgumentException("Bạn đã điểm danh rồi");
-        // 3. GPS - docx:5.4 bước 3 - geofencing room.radius_m
         Double distanceM = null;
-        // Resolve room via schedule -> roomId
         Room room = null;
         if (schedule.getRoomId() != null) {
             room = roomRepo.findById(schedule.getRoomId()).orElse(null);
@@ -195,7 +191,6 @@ public class AttendanceService {
         if (verifiedVideo == null && retry && (imageBase64 == null || imageBase64.isBlank()))
             throw new IllegalArgumentException("Giảng viên yêu cầu điểm danh lại. Vui lòng chụp và gửi ảnh khuôn mặt mới.");
 
-        // 4. Liveness + 5. Face are mandatory for attendance, including direct API calls.
         if (verifiedVideo == null && (imageBase64 == null || imageBase64.isBlank()))
             throw new IllegalArgumentException("Vui lòng chụp và gửi ảnh khuôn mặt để điểm danh.");
         Double faceConfidence = null;
@@ -212,7 +207,6 @@ public class AttendanceService {
             livenessPassed=true;
         } else if (imageBase64 != null && !imageBase64.isBlank()) {
             attendanceImage = faceService.normalizeAttendanceImage(imageBase64);
-            // liveness first
             if (frames != null) {
                 var result = faceService.verifySequence(frames);
                 livenessPassed = true;
@@ -226,7 +220,6 @@ public class AttendanceService {
             }
         }
 
-        // 6. Check trùng - docx:6
         policy.requireAttendance(schedule, session);
         AttendanceRecord record = previous != null ? previous : AttendanceRecord.builder()
                 .id(UUID.randomUUID())
@@ -270,10 +263,8 @@ public class AttendanceService {
     private UUID getCurrentStudentId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof User u) {
-            // tìm student theo userId
             var studentOpt = studentRepo.findByUserId(u.getId());
             if (studentOpt.isPresent()) return studentOpt.get().getId();
-            // fallback nếu username là MSSV
             var byMssv = studentRepo.findByMssv(u.getUsername());
             if (byMssv.isPresent()) return byMssv.get().getId();
             return null;

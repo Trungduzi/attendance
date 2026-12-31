@@ -111,7 +111,6 @@ public class FaceService {
     }
 
     public double verifyConfidenceByBase64(String base64) {
-        // helper for AttendanceService to get confidence without throwing duplicate map
         var res = verifyByBase64(base64);
         Object c = res.get("confidence");
         return c instanceof Number n ? n.doubleValue() : 0.0;
@@ -358,7 +357,6 @@ public class FaceService {
         byte[] reference;
         try { reference = normalizeReferenceImage(file.getBytes()); }
         catch (java.io.IOException e) { throw new IllegalArgumentException("Không đọc được ảnh khuôn mặt", e); }
-        // Gọi AI /enroll
         Map<String, Object> aiRes = callAiEnroll(file);
         List<Double> embedding = validatedEmbedding(aiRes);
 

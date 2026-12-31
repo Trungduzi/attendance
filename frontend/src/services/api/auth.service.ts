@@ -7,22 +7,19 @@ export interface LoginPayload {
 }
 
 export async function login(payload: LoginPayload) {
-  // BE sẽ set accessToken + refreshToken vào HttpOnly cookie, browser tự lưu
   const { data } = await axiosInstance.post("/auth/login", payload, { silent: true });
-  // React không cần biết token, chỉ lưu thông tin user để hiển thị UI (không lưu access_token nữa)
   useCurrentUserStore.getState().setCurrentUserState({
     user: {
       id: data.id,
       username: data.username,
       role: data.role,
-      access_token: "" // không lưu token, để browser tự gán cookie
+      access_token: ""
     }
   });
   return data;
 }
 
 export async function refreshAccessToken() {
-  // Gọi refresh - BE đọc refreshToken cookie và set lại accessToken cookie
   const { data } = await axiosInstance.post("/auth/refresh");
   return data.accessToken as string;
 }

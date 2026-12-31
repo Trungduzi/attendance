@@ -224,7 +224,6 @@ function StudentImport({ course, courses = [], classes = [] }: {
         headers: { "Content-Type": "multipart/form-data" }
       });
       setPreview(data);
-      // Skill: chỉ hiện message từ ApiResponse qua global interceptor, không toast preview thủ công
     } catch {
       setPreview(null);
     } finally {
@@ -254,7 +253,6 @@ function StudentImport({ course, courses = [], classes = [] }: {
         { rows: validRows },
         { params, headers: { "X-Filename": file.name } }
       );
-      // Skill: message từ ApiResponse đã được global interceptor toast, không cần toast thủ công
       setPreview(null);
       setFile(null);
       if (course) {

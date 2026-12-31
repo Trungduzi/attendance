@@ -25,7 +25,6 @@ public class RoomController {
         return RoomResponse.builder().id(r.getId()).name(r.getName()).lat(r.getLat()).lng(r.getLng()).radiusM(r.getRadiusM()).build();
     }
 
-    // Student: fetch allowed area (all rooms with GPS) - authenticated
     @GetMapping("/api/rooms")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<List<RoomResponse>>> listForStudent() {
@@ -40,7 +39,6 @@ public class RoomController {
         return ResponseEntity.ok(ApiResponse.success(toRes(r), "OK"));
     }
 
-    // Admin: CRUD
     @GetMapping("/api/admin/rooms")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<RoomResponse>>> listForAdmin() {

@@ -138,7 +138,6 @@ a {
   }
 }
 
-/* AFace workspace: warm neutral surfaces, KMA-inspired red and gold accents. */
 @layer components {
   .login-story {
     background:
@@ -482,7 +481,6 @@ html.sidebar-is-resizing * {
   user-select: none !important;
 }
 
-/* Keep navigation reachable in a phone's short landscape viewport. */
 @media (max-width: 1023px) and (max-height: 700px) {
   .workspace-sidebar-brand {
     height: 62px;

@@ -45,7 +45,6 @@ public class LessonTimeSlotService {
             if (current.getStartTiet() <= prev.getEndTiet() || current.getStartTime().isBefore(prev.getEndTime()))
                 throw new IllegalArgumentException("Các ca không được trùng tiết hoặc chồng lấn thời gian");
         }
-        // Validate against all slots, but only synchronize the pairs submitted in this request.
         slots.saveAll(seen.stream().map(merged::get).toList());
         var deadlines = new HashMap<UUID, Instant>();
         int updated = 0;

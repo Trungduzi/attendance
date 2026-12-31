@@ -65,7 +65,6 @@ def read_clip(path, cv2):
         last_frame_time = (count - 1) / fps
         if last_frame_time < 1.75:
             raise EvaluationInputError("timing")
-        # Sample eight frames evenly from a central 1.75-second window.
         start = max(0.0, (last_frame_time - 1.75) / 2)
         result = []
         for i in range(8):

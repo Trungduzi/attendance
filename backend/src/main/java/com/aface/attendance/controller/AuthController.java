@@ -33,7 +33,7 @@ public class AuthController {
                 LoginResponse login = authService.login(req);
                 ResponseCookie accessCookie = ResponseCookie.from("accessToken", login.getAccessToken())
                                 .httpOnly(true)
-                                .secure(false) // true khi chạy https prod
+                                .secure(false)
                                 .path("/")
                                 .maxAge(Duration.ofMinutes(5))
                                 .sameSite("Lax")

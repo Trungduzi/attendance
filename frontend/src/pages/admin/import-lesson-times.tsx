@@ -281,9 +281,6 @@ export default function ImportLessonTimesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-bold">1. Chọn file Excel</h2>
-            {/* <p className="mt-1 text-sm text-slate-600">
-              Các cột: Tiết bắt đầu, Tiết kết thúc, Giờ bắt đầu, Giờ kết thúc. Giờ dùng định dạng HH:mm.
-            </p> */}
           </div>
         </div>
         <ExcelDropzone

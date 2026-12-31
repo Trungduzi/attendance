@@ -42,7 +42,6 @@ public class GpsService {
             return new GpsValidationResult(0, true);
         }
         int radius = room.getRadiusM() != null ? room.getRadiusM() : 100;
-        // clamp radius 50-200 per spec, but allow broader for admin config
         if (radius < 10) radius = 10;
         if (radius > 1000) radius = 1000;
         double distance = HaversineUtil.distanceMeters(lat, lng, room.getLat(), room.getLng());

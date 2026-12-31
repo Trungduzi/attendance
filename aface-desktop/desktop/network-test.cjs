@@ -1,4 +1,3 @@
-// Integration test for the packaged request handler using Electron's network stack.
 const { app, net, session } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");

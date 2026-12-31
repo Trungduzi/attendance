@@ -63,7 +63,6 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          # Load locally so the smoke test checks the exact image we publish.
           load: true
           push: false
           cache-from: type=gha,scope=aface-ai

@@ -1,4 +1,3 @@
-// src/services/socket.ts
 import type { IMessage, StompHeaders, StompSubscription } from "@stomp/stompjs";
 import { Client } from "@stomp/stompjs";
 import { resolveApiBase, resolveSocketUrl } from "./endpoints";
@@ -50,7 +49,6 @@ class SocketService {
       heartbeatOutgoing: 4000,
       onConnect: () => {
         this.connected = true;
-        // Clear stale subscriptions so the re-subscribe loop below is not skipped.
         this.subscriptions.clear();
         this.topicCallbacks.forEach((callbacksMap, topic) => {
           callbacksMap.forEach((v, name) => {
@@ -115,7 +113,6 @@ class SocketService {
           try {
             body = JSON.parse(message.body);
           } catch {
-            // Keep the original payload when the message body is not JSON.
           }
           const callbacksMap = this.topicCallbacks.get(options.topic);
           if (callbacksMap) {

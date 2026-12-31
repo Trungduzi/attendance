@@ -93,7 +93,6 @@ public class AttendanceSessionService {
         var session = sessionRepo.findByIdForUpdate(sessionId).orElse(null);
         if (session == null || !"OPEN".equals(session.getStatus())) return;
         var schedule = scheduleRepo.findById(session.getScheduleId()).orElse(null);
-        // Correct open sessions carrying the old 30-minute extension under the same row lock.
         Instant deadline = AttendancePolicyService.closeDeadline(schedule, session);
         if (deadline == null) return;
         session.setAutoCloseAt(deadline);
@@ -105,7 +104,6 @@ public class AttendanceSessionService {
         UUID sessionId = session.getId();
         var recorded = recordRepo.findBySessionId(sessionId).stream()
                 .map(AttendanceRecord::getStudentId).collect(Collectors.toSet());
-        // Persist absences and close the session in one transaction.
         var absent = (session.isRosterFrozen() ? java.util.List.<com.aface.attendance.entity.Enrollment>of() : enrollmentRepo.findByCourseClassId(session.getCourseClassId())).stream()
                 .filter(e -> !recorded.contains(e.getStudentId()))
                 .map(e -> AttendanceRecord.builder().id(UUID.randomUUID()).sessionId(sessionId)

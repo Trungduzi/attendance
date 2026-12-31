@@ -25,7 +25,6 @@ public class TeacherStudentAttendanceService {
 
     private record Absence(AttendanceRecord record, AttendanceSession session, Schedule schedule) {}
 
-    // Keep the same session per schedule that the class calendar and report use.
     private List<Absence> classAbsences(UUID classId, List<Schedule> lessons) {
         var scheduleById = lessons.stream().collect(Collectors.toMap(Schedule::getId, s -> s));
         var chosen = new HashMap<UUID, AttendanceSession>();

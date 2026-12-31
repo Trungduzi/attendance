@@ -18,7 +18,6 @@ public class RateLimitConfig {
     public synchronized boolean tryConsume(String key) {
         Deque<Instant> q = buckets.computeIfAbsent(key, k -> new ConcurrentLinkedDeque<>());
         Instant now = Instant.now();
-        // evict old
         while (!q.isEmpty() && q.peekFirst().plusSeconds(WINDOW_SECONDS).isBefore(now)) q.pollFirst();
         if (q.size() >= LIMIT) return false;
         q.addLast(now);
