@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 if [[ ${SSH_ORIGINAL_COMMAND:-} == check ]]; then echo "AFace SSH OK"; exit 0; fi
-if [[ ! ${SSH_ORIGINAL_COMMAND:-} =~ ^deploy\ (backend|ai-service)\ (sha-[0-9a-f]{40})\ ([1-9][0-9]{0,14})$ ]]; then
+if [[ ! ${SSH_ORIGINAL_COMMAND:-} =~ ^deploy\ (backend|ai-service|frontend)\ (sha-[0-9a-f]{40})\ ([1-9][0-9]{0,14})$ ]]; then
   echo 'Invalid deployment request' >&2
   exit 2
 fi
@@ -17,6 +17,7 @@ flock -w 720 9
 case "$service" in
   backend) key=BACKEND_TAG ;;
   ai-service) key=AI_TAG ;;
+  frontend) key=FRONTEND_TAG ;;
 esac
 state=".last-run-$service"
 if [[ -f $state ]] && (( run < $(cat "$state") )); then

@@ -30,7 +30,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$SERVICE" == backend || "$SERVICE" == ai-service ]]
+          [[ "$SERVICE" == backend || "$SERVICE" == ai-service || "$SERVICE" == frontend ]]
           [[ "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "$VPS_PORT" =~ ^[0-9]+$ ]]
           [[ -n "$DEPLOY_KEY" && "$HOST_KEY" == "ssh-ed25519 "* ]] || {
             echo "::error::Missing VPS_SSH_KEY or invalid VPS_HOST_KEY"

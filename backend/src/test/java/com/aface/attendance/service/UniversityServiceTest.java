@@ -456,6 +456,104 @@ class UniversityServiceTest {
         verifyNoInteractions(jdbc);
     }
 
+    @Test void rejectsEmptyDuplicateAndOutOfTermLessonDatesBeforeSaving() {
+        mutableClass();
+        actor();
+        var empty = new UniversityService.LessonBatchInput(List.of(), "A101", 1, 3);
+        var duplicate = new UniversityService.LessonBatchInput(
+            List.of(term.getStartDate(), term.getStartDate()), "A101", 1, 3);
+        var outsideTerm = new UniversityService.LessonBatchInput(
+            List.of(term.getEndDate().plusDays(1)), "A101", 1, 3);
+
+        assertThrows(IllegalArgumentException.class, () -> service.addLessons(classId, empty));
+        assertThrows(IllegalArgumentException.class, () -> service.addLessons(classId, duplicate));
+        assertThrows(IllegalArgumentException.class, () -> service.addLessons(classId, outsideTerm));
+        verify(schedules, never()).save(any());
+        verify(schedules, never()).saveAll(any());
+    }
+
+    @Test void rejectsInvalidLessonPeriodBeforeCreatingRoomOrSchedule() {
+        mutableClass();
+        actor();
+
+        assertThrows(IllegalArgumentException.class, () -> service.addLesson(classId,
+            new UniversityService.LessonInput(term.getStartDate(), "A101", 0, 3)));
+        assertThrows(IllegalArgumentException.class, () -> service.addLesson(classId,
+            new UniversityService.LessonInput(term.getStartDate(), "A101", 4, 3)));
+        assertThrows(IllegalArgumentException.class, () -> service.addLesson(classId,
+            new UniversityService.LessonInput(term.getStartDate(), "A101", 1, 21)));
+
+        verifyNoInteractions(rooms, schedules);
+    }
+
+    @Test void overlappingPeriodEndpointsConflictEvenWhenRoomIsDifferent() {
+        var date = LocalDate.of(2026, 9, 1);
+        var booked = Schedule.builder().id(UUID.randomUUID()).courseClassId(UUID.randomUUID())
+            .roomId(UUID.randomUUID()).date(date).startTiet(1).endTiet(3).build();
+        var candidate = Schedule.builder().courseClassId(classId).roomId(UUID.randomUUID())
+            .date(date).startTiet(3).endTiet(5).build();
+        when(schedules.findByDate(date)).thenReturn(List.of(booked));
+
+        var error = assertThrows(IllegalArgumentException.class, () -> service.checkNewLesson(candidate, null));
+
+        assertTrue(error.getMessage().contains("trùng lịch lớp"));
+        verify(classes).findById(booked.getCourseClassId());
+    }
+
+    @Test void roomConflictUsesClockTimesWhenPeriodRangesDoNotOverlap() {
+        var date = LocalDate.of(2026, 9, 1);
+        var roomId = UUID.randomUUID();
+        var booked = Schedule.builder().id(UUID.randomUUID()).courseClassId(UUID.randomUUID())
+            .roomId(roomId).date(date).startTiet(1).endTiet(2)
+            .startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(9, 0)).build();
+        var candidate = Schedule.builder().courseClassId(classId).roomId(roomId).date(date)
+            .startTiet(3).endTiet(4).startTime(LocalTime.of(8, 30)).endTime(LocalTime.of(10, 0)).build();
+        when(schedules.findByDate(date)).thenReturn(List.of(booked));
+
+        var error = assertThrows(IllegalArgumentException.class, () -> service.checkNewLesson(candidate, null));
+
+        assertTrue(error.getMessage().contains("trùng lịch phòng"));
+        assertTrue(error.getMessage().contains("07:00-09:00"));
+    }
+
+    @Test void adjacentClockTimesDoNotConflictForRoomOrTeacher() {
+        var date = LocalDate.of(2026, 9, 1);
+        var teacherId = UUID.randomUUID();
+        var roomId = UUID.randomUUID();
+        var bookedClassId = UUID.randomUUID();
+        var booked = Schedule.builder().id(UUID.randomUUID()).courseClassId(bookedClassId)
+            .roomId(roomId).date(date).startTiet(1).endTiet(2)
+            .startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(9, 0)).build();
+        var candidate = Schedule.builder().courseClassId(classId).roomId(roomId).date(date)
+            .startTiet(3).endTiet(4).startTime(LocalTime.of(9, 0)).endTime(LocalTime.of(10, 0)).build();
+        when(schedules.findByDate(date)).thenReturn(List.of(booked));
+        when(classes.findById(bookedClassId)).thenReturn(Optional.of(CourseClass.builder()
+            .id(bookedClassId).teacherId(teacherId).build()));
+
+        assertDoesNotThrow(() -> service.checkNewLesson(candidate, teacherId));
+    }
+
+    @Test void studentClockTimeConflictIsRejectedAcrossDifferentPeriods() {
+        var date = LocalDate.of(2026, 9, 1);
+        var candidate = Schedule.builder().courseClassId(classId).date(date)
+            .startTiet(4).endTiet(5).startTime(LocalTime.of(9, 0)).endTime(LocalTime.of(10, 30)).build();
+        var other = Schedule.builder().courseClassId(UUID.randomUUID()).date(date)
+            .startTiet(1).endTiet(2).startTime(LocalTime.of(8, 30)).endTime(LocalTime.of(9, 30)).build();
+        var booked = mock(ScheduleRepository.StudentLesson.class);
+        when(enrollments.findByCourseClassId(classId)).thenReturn(List.of(
+            Enrollment.builder().studentId(studentId).courseClassId(classId).build()));
+        when(schedules.findByDate(date)).thenReturn(List.of());
+        when(schedules.findStudentLessons(List.of(studentId), classId, Set.of(date))).thenReturn(List.of(booked));
+        when(booked.getLesson()).thenReturn(other);
+        when(booked.getMssv()).thenReturn("SV01");
+        when(booked.getClassCode()).thenReturn("B02");
+
+        var error = assertThrows(IllegalArgumentException.class, () -> service.checkNewLesson(candidate, null));
+
+        assertTrue(error.getMessage().contains("SV01 trùng lịch với lớp B02"));
+        verify(students).lockForScheduling(List.of(studentId));
+    }
+
     @Test void shiftsLessonsTogetherIgnoringDatesVacatedByTheSameSelection() {
         mutableClass(); actor();
         var date = term.getStartDate();
