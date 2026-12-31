@@ -1,3 +1,53 @@
 *.log
 /outputs/
 /outputs-backup-*/
+
+# Local configuration and credentials
+.env
+.env.*
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+.npmrc
+
+# Local tools and IDE state
+.codex/
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+/frontend/skills/
+
+# Reports, notes and sample data kept locally
+*.md
+*.doc
+*.docx
+*.pdf
+*.pptx
+/docs/
+/design-system/
+/excel/
+/ai-service/tools/public_video_report.json
+
+# Generated output
+/backend/bin/
+.gradle/
+build/
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.runtime/
+.smoke/
+release/
+*.exe
