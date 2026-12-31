@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'"
+  />
+  <title>AFace • Kết nối máy chủ</title>
+  <style>
+    body {
+      background: #f3f5f9;
+      color: #192238;
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      margin: 0;
+      font:
+        15px/1.55 "Segoe UI",
+        sans-serif;
+    }
+    form {
+      width: 420px;
+      padding: 40px;
+      background: white;
+      border-radius: 22px;
+      box-shadow: 0 18px 60px #13254b10;
+    }
+    b {
+      color: #c6223c;
+      font-size: 19px;
+    }
+    h1 {
+      font-size: 26px;
+      margin: 24px 0 4px;
+    }
+    p {
+      margin: 0 0 24px;
+      color: #586578;
+    }
+    label {
+      font-weight: 600;
+    }
+    input,
+    button {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid #ccd3dd;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font: inherit;
+      margin-top: 8px;
+    }
+    button {
+      background: #bb1936;
+      color: white;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #a11630;
+    }
+    small {
+      display: block;
+      margin: 10px 0 22px;
+      color: #59667a;
+    }
+    output {
+      color: #b41632;
+    }
+  </style>
+  <form>
+    <b>AFace Attendance</b>
+    <h1>Kết nối máy chủ</h1>
+    <p>
+      Nhập địa chỉ do nhà trường cung cấp. Ứng dụng sẽ khởi động lại khi đổi máy
+      chủ.
+    </p>
+    <label
+      >Địa chỉ máy chủ<input
+        required
+        type="url"
+        placeholder="https://diemdanh.example.edu"
+        spellcheck="false"
+    /></label>
+    <small
+      >Dùng địa chỉ HTTPS của trường, không thêm /api. Chỉ dùng localhost khi
+      máy này đang chạy máy chủ.</small
+    >
+    <output role="alert"></output><button>Lưu và kết nối</button>
+  </form>
+  <script src="setup.js"></script>
+</html>
