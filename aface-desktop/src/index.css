@@ -150,6 +150,9 @@ a {
       url("/aface-campus.webp") 77% center / cover no-repeat,
       #491727;
   }
+  .login-story :focus-visible {
+    outline-color: #fff;
+  }
   .workspace-sidebar {
     background: #242329;
     color: #fff;
