@@ -24,3 +24,21 @@ test("formats days and rounds positive partial seconds up", () => {
   expect(timeLeft(1, 0)).toBe("00:00:01");
   expect(timeLeft(0, 1)).toBe("00:00:00");
 });
+test("keeps Vietnam date boundaries across year end and leap day", () => {
+  const lesson = {
+    classCode: "CT",
+    roomName: null,
+    courseName: null,
+    courseCode: null,
+  };
+  const sorted = upcomingLessons([
+    { ...lesson, date: "2028-02-29", startTime: "07:00" },
+    { ...lesson, date: "2026-12-31", startTime: "23:30" },
+    { ...lesson, date: "2027-01-01", startTime: "00:15" },
+  ]);
+  expect(sorted.map((entry) => new Date(entry.start).toISOString())).toEqual([
+    "2026-12-31T16:30:00.000Z",
+    "2026-12-31T17:15:00.000Z",
+    "2028-02-29T00:00:00.000Z",
+  ]);
+});
