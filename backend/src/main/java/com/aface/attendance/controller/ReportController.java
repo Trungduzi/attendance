@@ -44,7 +44,6 @@ public class ReportController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    // Teacher: records for session
     @GetMapping("/api/teacher/sessions/{id}/records")
     @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
     public ResponseEntity<ApiResponse<List<Map<String,Object>>>> teacherRecords(@PathVariable UUID id) {
@@ -52,7 +51,6 @@ public class ReportController {
         return ResponseEntity.ok(ApiResponse.success(list, "OK"));
     }
 
-    // Admin + Teacher export Excel
     @GetMapping("/api/admin/reports/export")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<byte[]> adminExport(@RequestParam UUID sessionId, @RequestParam(defaultValue = "excel") String format, HttpServletRequest req) {

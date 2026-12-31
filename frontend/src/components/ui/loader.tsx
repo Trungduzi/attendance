@@ -39,7 +39,6 @@ const StyledWrapper = styled.div`
   .logo {
     fill: none;
     stroke-dasharray: 20px;
-    /*<-- Play with this number until it look cool */
     stroke: #ff8c42;
     animation: load 15s infinite linear;
   }
@@ -51,7 +50,6 @@ const StyledWrapper = styled.div`
 
     100% {
       stroke-dashoffset: 200px;
-      /* <-- This number should always be 10 times the number up there*/
     }
   }
 `;

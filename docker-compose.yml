@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: attendance
       POSTGRES_PASSWORD: attendance
     ports:
-      - "5433:5432" # host 5433 để tránh đụng local postgres 5432 (G:\vanphong\PostgreSQL\17)
+      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -51,7 +51,7 @@ services:
     build: ./backend
     container_name: attendance-backend
     ports:
-      - "8081:8080" # host 8081 tránh đụng local BE 8080 (java 11512)
+      - "8081:8080"
     environment:
       - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/attendance
       - APP_ASSISTANT_REDIS_ENABLED=true
@@ -83,7 +83,7 @@ services:
         - VITE_WSS_URL=${VITE_WSS_URL:-ws://localhost:8081/ws}
     container_name: attendance-frontend
     ports:
-      - "3001:80" # host 3001 tránh đụng vite dev 3000
+      - "3001:80"
     depends_on:
       backend:
         condition: service_healthy

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Isolate the forced command in a disposable directory with a fake Docker CLI.
 set -euo pipefail
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT

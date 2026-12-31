@@ -139,7 +139,6 @@ public class TimetableImportService {
                 university.requireScheduleTerm(req.getTermId(), date);
 
                 String dataJson = objectMapper.writeValueAsString(row);
-                // Track created IDs for rollback
                 List<String> createdIds = new ArrayList<>();
                 Course course = courseRepo.findByCode(maHP).orElse(null);
                 boolean wasCourseNew = course == null;

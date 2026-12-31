@@ -1,4 +1,3 @@
-// Exercise the real packaged React chat and Electron protocol against a local fixture.
 const { app, dialog } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");

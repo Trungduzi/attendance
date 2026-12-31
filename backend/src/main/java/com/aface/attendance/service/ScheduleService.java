@@ -47,7 +47,6 @@ public class ScheduleService {
         if (username == null) return List.of();
         var studentOpt = studentRepo.findByMssv(username);
         if (studentOpt.isEmpty()) {
-            // thử tìm qua user
             var userOpt = userRepo.findByUsername(username);
             if (userOpt.isPresent()) studentOpt = studentRepo.findByUserId(userOpt.get().getId());
         }

@@ -54,12 +54,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
 
     private String extractToken(HttpServletRequest request) {
-        // 1. Ưu tiên Authorization header (tương thích cũ)
         String bearer = request.getHeader("Authorization");
         if (StringUtils.hasText(bearer) && bearer.startsWith("Bearer ")) {
             return bearer.substring(7);
         }
-        // 2. Cookie HttpOnly accessToken - browser tự gán, React không cần biết token
         if (request.getCookies() != null) {
             for (Cookie c : request.getCookies()) {
                 if ("accessToken".equals(c.getName()) && StringUtils.hasText(c.getValue())) {

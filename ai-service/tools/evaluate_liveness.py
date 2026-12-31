@@ -82,7 +82,6 @@ def main():
         face = ai.exactly_one_face(image)
         return ai.liveness_score(image, face.bbox)
 
-    # Identify the actual configured model without saving images or individual predictions.
     default_path = Path(__file__).resolve().parents[1] / "models" / "MiniFASNetV2.onnx"
     model_path = Path(os.getenv("LIVENESS_MODEL_PATH", str(default_path)))
     model_hash = hashlib.sha256(model_path.read_bytes()).hexdigest() if model_path.is_file() else None

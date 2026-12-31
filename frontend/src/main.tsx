@@ -12,13 +12,10 @@ import "./index.css";
 
 const queryClient = new QueryClient();
 
-// Silent refresh khi reload: accessToken chỉ ở memory 5p, thử lấy lại bằng refreshToken HttpOnly cookie
 async function trySilentRefresh() {
   if (useCurrentUserStore.getState().user) return;
   try {
     const { data } = await axiosInstance.post("/auth/refresh");
-    // data: {accessToken, role, username}
-    // cần id để giữ, nhưng refresh không trả id -> lấy từ token hoặc giữ username
     useCurrentUserStore.getState().setCurrentUserState({
       user: {
         id: data.id ?? data.username ?? "unknown",
@@ -28,10 +25,8 @@ async function trySilentRefresh() {
       }
     });
   } catch {
-    // không có refreshToken hợp lệ -> ở login
   }
 }
-// Restore the user before route guards run, preserving deep links on reload.
 void trySilentRefresh().finally(() =>
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>

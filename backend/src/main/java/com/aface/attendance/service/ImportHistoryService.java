@@ -45,7 +45,6 @@ public class ImportHistoryService {
         Set<UUID> importedRooms = new LinkedHashSet<>();
         Set<UUID> importedClasses = new LinkedHashSet<>();
         int reverted = 0;
-        // rollback ngược thứ tự
         Collections.reverse(details);
         for (ImportHistoryDetail d : details) {
             if ("CREATED".equals(d.getStatus())) {

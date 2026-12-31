@@ -50,7 +50,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     }
                 })
                 .withSockJS();
-        // also allow native WS (for stompjs without SockJS)
         registry.addEndpoint("/ws")
                 .setAllowedOriginPatterns("*")
                 .addInterceptors(new JwtHandshakeInterceptor());
@@ -67,7 +66,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     token = uri.substring(idx + 6);
                     int amp = token.indexOf("&");
                     if (amp != -1) token = token.substring(0, amp);
-                    // URL decode if needed
                     token = java.net.URLDecoder.decode(token, java.nio.charset.StandardCharsets.UTF_8);
                 }
                 if (token != null && !token.isBlank() && tokenProvider.validateToken(token)) {

@@ -30,8 +30,6 @@ export function useGeolocation() {
     setError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        // mock detection: accuracy suspiciously low + WebView flag; browser cannot truly detect mock,
-        // but we flag if accuracy is 0 or suspicious
         const acc = pos.coords.accuracy;
         const mock = acc === 0 || (acc != null && acc < 5 && /wv|WebView/i.test(navigator.userAgent));
         setPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: acc, isMock: mock });

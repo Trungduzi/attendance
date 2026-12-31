@@ -139,7 +139,6 @@ public class StudentAttendanceHistoryService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản chưa được liên kết với hồ sơ sinh viên")).getId();
     }
 
-    // Return ISO school dates/times and actual instants consistently, regardless of the JDBC driver's wrappers.
     private static List<Map<String, Object>> normalize(List<Map<String, Object>> rows) {
         return rows.stream().map(row -> {
             Map<String, Object> normalized = new LinkedHashMap<>();

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Run migrations and exercise the packaged JAR against an empty, disposable DB.
 set -euo pipefail
 
 image=${1:-aface-backend:ci}

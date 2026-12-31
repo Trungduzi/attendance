@@ -12,7 +12,6 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-// data luôn có, null thì để null chứ không xóa (theo skill)
 public class ApiResponse<T> {
     private int status;
     private String message;

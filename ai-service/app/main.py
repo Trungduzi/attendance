@@ -14,7 +14,6 @@ from app.video_validation import MAX_VIDEO_BYTES, decode_video
 from app.temporal_liveness import TemporalLiveness
 
 app = FastAPI(title="AFace AI Service", version="0.3.0")
-# Internal service: browser clients use the authenticated backend API.
 inference_slot = threading.BoundedSemaphore(1)
 
 MODEL_LOADED = False

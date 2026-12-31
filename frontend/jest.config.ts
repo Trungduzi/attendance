@@ -36,7 +36,6 @@ const config: Config = {
     "^lodash-es/(.*)$": "lodash/$1"
   },
 
-  // Collect the percentage of code covered by test
   collectCoverage: true,
   collectCoverageFrom: ["src/**/*.ts", "src/**/*.tsx"],
   coverageReporters: ["text-summary"],
